@@ -1,0 +1,16 @@
+{
+  "name": "arcane-and-pillar",
+  "private": true,
+  "packageManager": "pnpm@10.33.2",
+  "scripts": {
+    "dev:website": "pnpm --filter website dev",
+    "dev:cms": "pnpm --filter cms dev",
+    "build": "pnpm -r build",
+    "build:website": "pnpm --filter website build",
+    "build:cms": "pnpm --filter cms build",
+    "deploy:website": "pnpm --filter website deploy",
+    "deploy:cms": "pnpm --filter cms deploy",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
