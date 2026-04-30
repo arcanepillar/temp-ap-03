@@ -1,93 +1,99 @@
-# Repo Operating Notes
+# Widget Templates — Claude Instructions
 
-> Before working in this app, read `../knowledge/00-overview.md` and `../knowledge/01-working-rules.md`,
-> then the relevant domain docs listed under **Shared Knowledge** below.
+> You are working in `apps/widgets/`. Knowledge files are at `../../knowledge/`.
+> Always read the repo root `CLAUDE.md` first if you have not done so this session.
+
+## App Summary
+
+Embedded BigCommerce admin app. Admin curates widget template library; merchants browse, enable,
+and place templates into page regions. Plus-tier merchants create custom templates. Monetized
+via BC Unified Billing.
 
 ## Repo Map
 
-- `app/`: App Router pages and route handlers
-- `app/(features)/widgets/`: template browser and merchant template editor
-- `app/(features)/placements/`: placement manager with drag-drop reorder
-- `app/(features)/billing/`: billing page
-- `app/admin/`: admin-only routes, guarded by `ADMIN_STORE_HASH`
-- `app/components/shared/`: channel-selector, plan-badge, plan-gate
-- `app/components/billing/`: billing page components
-- `app/components/admin/`: admin CRUD drawers and schema builder
-- `app/components/widgets/`: merchant template section, template cards
-- `app/components/placements/`: placement cards, sortable placement card
-- `lib/auth.ts`, `lib/security.ts`, `lib/admin-auth.ts`, `proxy.ts`: auth, session, admin guard, embed gating
-- `lib/services/`: BC API helpers and feature service layer
-- `lib/db.ts`, `lib/prisma.ts`, `prisma/schema.prisma`: persistence and Prisma wiring
-- `hooks/`: SWR hooks — plan, billing, channels, widget templates, placements, admin, merchant templates
-- `types/`: shared API and UI contracts
-- `__tests__/`: Vitest coverage for service-layer logic
+- `app/(features)/widgets/` — template browser and merchant template editor
+- `app/(features)/placements/` — placement manager with drag-drop reorder
+- `app/(features)/billing/` — billing page
+- `app/admin/` — admin-only routes (guarded by `ADMIN_STORE_HASH`)
+- `app/components/shared/` — channel-selector, plan-badge, plan-gate
+- `app/components/billing/`, `app/components/admin/`, `app/components/widgets/`, `app/components/placements/`
+- `lib/auth.ts`, `lib/security.ts`, `lib/admin-auth.ts`, `proxy.ts` — auth, session, admin guard, embed gating
+- `lib/services/` — BC API helpers, feature service layer
+- `lib/db.ts`, `lib/prisma.ts`, `prisma/schema.prisma` — persistence
+- `lib/generated/prisma` — Prisma client output (do not edit)
+- `hooks/` — SWR hooks: plan, billing, channels, widget templates, placements, admin, merchant templates
+- `types/` — shared API and UI contracts
+- `__tests__/` — Vitest service-layer coverage
+- `docs/` — app-specific product docs
 
 ## Commands
 
-- `npm run dev`
-- `npm run lint`
-- `npm run test`
-- `npm run test:coverage`
-- `npm run build` (`prisma generate && prisma migrate deploy && next build`)
-- `npx prisma generate`
+```bash
+npm run dev
+npm run lint
+npm run test
+npm run test:coverage
+npm run build        # prisma generate + prisma migrate deploy + next build (side-effectful)
+npx prisma generate
+```
+
+Use `npm run lint` for light validation. Only run `npm run build` when DB migration is intentional.
 
 ## Conventions
 
-- This repo uses Next.js 16 App Router. Read the relevant guide in `node_modules/next/dist/docs/` before framework-level changes.
-- Use App Router route handlers in `app/api/**`.
-- Use `proxy.ts`, not `middleware.ts`.
-- Authenticate server routes with `getSession(request)`; admin routes use `getAdminSession(request)`.
-- Keep BigCommerce access tokens server-side only; they are encrypted before storage.
-- Prefer shared types from `types/**` and service helpers from `lib/services/**`.
-- Keep the Prisma client output in `lib/generated/prisma`.
-- New or substantially changed code should include brief senior-level comments where control flow,
-  ownership, billing/state transitions, or data invariants are not obvious from the code itself.
-  Comment the intent and the non-obvious constraint — do not narrate line-by-line mechanics.
+- Next.js 16 App Router. Read `node_modules/next/dist/docs/` before framework changes.
+- Route handlers in `app/api/**`. Use `proxy.ts` — not `middleware.ts`.
+- Auth merchant routes with `getSession(request)`; admin routes with `getAdminSession(request)`.
+- BigCommerce access tokens server-side only; encrypt before DB storage.
+- Prisma client in `lib/generated/prisma`.
 
-## Constraints
+## Required Env
 
-- Required env: `CLIENT_ID`, `CLIENT_SECRET`, `AUTH_CALLBACK`, `JWT_KEY`, `TOKEN_ENCRYPTION_KEY`, `DATABASE_URL`
-- Optional env: `API_URL`, `LOGIN_URL`, `BIGCOMMERCE_FRAME_ANCESTORS`, `BC_PLAN_ID_STARTER`, `BC_PLAN_ID_PRO`, `BC_PLAN_ID_PLUS`, `BC_APPLICATION_ID`, `BC_PARTNER_ACCOUNT_UUID`, `BC_ACCOUNT_API_TOKEN`, `BC_UNIFIED_BILLING_API_URL`, `ENFORCE_EMBED_CHECK`, `ADMIN_STORE_HASH`
-- `ADMIN_STORE_HASH`: when set, `/admin` and `/api/admin/**` are accessible only to sessions from that store hash; unset = 503
-- `ENFORCE_EMBED_CHECK=true`: enables embed gating via `isEmbeddedAppRequest`; omit/other value = bypass (default for dev)
-- `bc_app_session` is the session cookie name
-- `npm run build` is side-effectful because it runs `prisma migrate deploy`
+`CLIENT_ID`, `CLIENT_SECRET`, `AUTH_CALLBACK`, `JWT_KEY`, `TOKEN_ENCRYPTION_KEY`, `DATABASE_URL`
+
+## Optional Env
+
+`API_URL`, `LOGIN_URL`, `BIGCOMMERCE_FRAME_ANCESTORS`, `BC_PLAN_ID_STARTER`, `BC_PLAN_ID_PRO`,
+`BC_PLAN_ID_PLUS`, `BC_APPLICATION_ID`, `BC_PARTNER_ACCOUNT_UUID`, `BC_ACCOUNT_API_TOKEN`,
+`BC_UNIFIED_BILLING_API_URL`, `ENFORCE_EMBED_CHECK`, `ADMIN_STORE_HASH`
+
+Key flags:
+- `ADMIN_STORE_HASH` — guards `/admin` and `/api/admin/**`; unset = 503
+- `ENFORCE_EMBED_CHECK=true` — enables iframe gating via `proxy.ts`; omit/other = bypass
+- `bc_app_session` — session cookie name
 
 ## Validation
 
 - Docs/config/light refactors: `npm run lint`
 - Service or plan logic: `npm run test` and `npm run lint`
-- Only run `npm run build` when you intentionally want DB-backed build validation
+- DB-affecting validation: `npm run build` (intentional only)
+
+## Task-Based Knowledge (load only what applies)
+
+| Task                            | Read                                                          |
+| ------------------------------- | ------------------------------------------------------------- |
+| Auth / install / session        | `../../knowledge/bigcommerce/auth-session.md`                |
+| Embed security / iframe         | `../../knowledge/bigcommerce/embed-security.md`              |
+| Env vars                        | `../../knowledge/bigcommerce/env-and-secrets.md`             |
+| Billing / webhooks              | `../../knowledge/bigcommerce/billing-webhooks.md`            |
+| Widget templates / placements   | `../../knowledge/bigcommerce/widgets-api.md`                 |
+| Widget UI input types           | `../../knowledge/bigcommerce/widget-ui-inputs.md`            |
+| BC content API                  | `../../knowledge/bigcommerce/content-api-patterns.md`        |
+| Next.js patterns                | `../../knowledge/platform/nextjs-patterns.md`                |
+| Prisma / DB                     | `../../knowledge/platform/prisma-patterns.md`                |
+| Testing                         | `../../knowledge/platform/testing-strategy.md`               |
 
 ## App Docs
 
-Read these when working on app-specific behavior:
-
-- `../apps/widgets/overview.md` — feature areas, plan tiers, key source files, Prisma models
-- `../apps/widgets/domain-rules.md` — plan enforcement, template/placement/channel invariants
-- `../apps/widgets/api-surface.md` — full route inventory
-- `../apps/widgets/progress/current-task.md` — current or last completed task state
-
-## Shared Knowledge (parent)
-
-Read the relevant files for the domain you are working in:
-
-- `../knowledge/bigcommerce/auth-session.md` — install/load/session/uninstall lifecycle
-- `../knowledge/bigcommerce/embed-security.md` — proxy.ts, cookie, iframe trust rules
-- `../knowledge/bigcommerce/env-and-secrets.md` — env var catalogue and secret handling
-- `../knowledge/bigcommerce/billing-webhooks.md` — Unified Billing, webhook reconciliation
-- `../knowledge/bigcommerce/widgets-api.md` — widget template and placement patterns
-- `../knowledge/bigcommerce/content-api-patterns.md` — server-side BC API proxy pattern
-- `../knowledge/platform/nextjs-patterns.md` — App Router conventions
-- `../knowledge/platform/prisma-patterns.md` — schema, persistence patterns
-- `../knowledge/platform/testing-strategy.md` — coverage expectations and validation approach
+- `docs/overview.md` — feature areas, plan tiers, key source files, Prisma models
+- `docs/domain-rules.md` — plan enforcement, template/placement/channel invariants
+- `docs/api-surface.md` — full route inventory
+- `docs/monorepo-integration.md` — monorepo integration todos
+- `docs/progress/current-task.md` — current or last task state
 
 ## Memory Policy
 
-- After each task, update `../apps/widgets/progress/current-task.md`.
-- Update `../apps/widgets/**` only for durable app-specific knowledge.
-- Update `../knowledge/**` when a shared pattern changes; update in the same task as the code.
-- Update this file only when stable repo-wide rules change.
-- Do not store transcripts, long logs, or repeated information.
-- Remove stale guidance when superseded.
-- Before finishing any substantial coding task, review whether memory files need updates.
+- After each task: update `docs/progress/current-task.md`
+- App-specific durable findings: update `docs/`
+- Shared pattern changes: update `../../knowledge/` in the same task
+- This file: only when stable repo-wide rules change

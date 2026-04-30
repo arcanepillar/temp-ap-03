@@ -3,7 +3,7 @@
 - Scope: `workspace-shared`
 - Status: `active`
 - Last reviewed: `2026-04-20`
-- Seed source: `page-duplicate/__tests__/**`, `page-duplicate/docs/reusable/template/testing-strategy.md`
+- Seed source: `apps/duplicator/__tests__/**`, `apps/duplicator/docs/reusable/template/testing-strategy.md`
 
 ## Default Commands
 

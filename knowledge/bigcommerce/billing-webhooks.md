@@ -2,8 +2,8 @@
 
 - Scope: `workspace-shared`
 - Status: `active`
-- Last reviewed: `2026-04-20`
-- Seed source: `page-duplicate/app/api/billing/*.ts`, `page-duplicate/lib/services/billing/*.ts`
+- Last reviewed: `2026-04-29`
+- Seed source: `apps/duplicator/app/api/billing/*.ts`, `apps/duplicator/lib/services/billing/*.ts`
 
 ## Summary
 
@@ -13,21 +13,53 @@ into local plan entitlements.
 
 ## Rules And Invariants
 
-- webhook payloads are verified through the same signed-payload verification path used by app load
-- Unified Billing uses one subscription per store
-- the app may still own feature entitlements, channel allowlists, and pending billing intent
-- immediate changes should use hosted checkout
-- lower-cost changes may need a scheduled-change path that becomes due later
+- Webhook payloads are verified through the same signed-payload verification path used by app load.
+- Unified Billing uses one subscription per store.
+- The app may still own feature entitlements, channel allowlists, and pending billing intent.
+- Immediate changes should use hosted checkout.
+- Lower-cost changes may need a scheduled-change path that becomes due later.
+- Webhook routes must be idempotent — the same payload delivered twice must produce the same DB state.
+- Webhook routes must return `200` quickly. Do not let slow DB writes delay the response past BC's timeout.
 
-## Webhook Payload Format
+## Webhook Delivery
 
-The webhook body sent to your endpoint is:
+BigCommerce will retry webhook delivery on non-2xx responses. Write the route to be idempotent:
+compare the incoming `status` and `plan_id` against what's already stored — if they match, return
+`200` immediately without re-running reconciliation. If they differ, run reconciliation and return
+`200` when done.
+
+The retry window and backoff schedule are not officially documented. Assume retries happen within
+minutes to hours. Design the DB writes so a concurrent duplicate delivery cannot corrupt state
+(use upsert, not insert).
+
+## Signature Verification
+
+The webhook body is:
 
 ```json
 { "signed_payload_jwt": "<jwt>" }
 ```
 
-The JWT is signed with the app `CLIENT_SECRET` (same secret used for app-load verification). After verifying, the decoded payload is:
+The JWT is signed with `CLIENT_SECRET` (HMAC-SHA256, same secret used for app-load payload
+verification). Verify before reading any payload fields:
+
+```ts
+import { verify } from 'jsonwebtoken';
+
+export function verifyBillingWebhook(body: unknown, clientSecret: string) {
+  if (!body || typeof body !== 'object' || !('signed_payload_jwt' in body)) {
+    throw new Error('missing signed_payload_jwt');
+  }
+  return verify((body as any).signed_payload_jwt, clientSecret) as BillingWebhookPayload;
+}
+```
+
+Return `401` on verification failure. Return `400` if the body is malformed. Never process an
+unverified payload.
+
+## Webhook Payload Format
+
+After verifying, the decoded payload is:
 
 ```json
 {
@@ -49,50 +81,87 @@ When a subscription is cancelled or the store has no active subscription, `data.
 
 **Field notes:**
 - `store_hash` — raw store hash (not namespaced)
-- `status` — uppercase enum matching the Subscription status; normalize to lowercase for local `billingStatus`
+- `status` — uppercase enum (`ACTIVE`, `CANCELLED`, `TRIALING`, `EXPIRED`); normalize to lowercase for local `billingStatus`
 - `plan_id` — the `productLevel` string set when creating the subscription; map to internal tier via `BC_PLAN_ID_*` env vars
-- `trial_ends_at` — only present on TRIALING subscriptions; null otherwise
+- `trial_ends_at` — only present on `TRIALING` subscriptions; null otherwise
 - `channel_count` — number of channels in the subscription; the app uses this as a hint but owns the actual channel allowlist
 
 **Important:** The webhook payload does NOT include the merchant's chosen channel allowlist. That must come from the pending `BillingChange` record in the app's DB.
 
-**Unconfirmed:** The exact events that trigger a webhook are not officially documented. Assumed events: subscription created, subscription status changed, subscription cancelled, subscription renewed. Verify against a live BC sandbox.
+**Assumed events** (not officially documented): subscription created, status changed, subscription cancelled, subscription renewed. Verify against a live BC sandbox.
+
+## Idempotency Pattern
+
+```ts
+// In the webhook route handler:
+const payload = verifyBillingWebhook(body, env.CLIENT_SECRET);
+const storeHash = payload.store_hash;
+const incoming = payload.data.subscription;
+
+const store = await db.store.findUnique({ where: { storeHash } });
+if (!store) return new Response('store not found', { status: 404 });
+
+// If state already matches, skip reconciliation
+if (store.billingStatus === incoming?.status?.toLowerCase() &&
+    store.billingPlan === resolvePlanTier(incoming?.plan_id)) {
+  return new Response('ok', { status: 200 });
+}
+
+await syncPlanFromWebhookPayload(store, incoming);
+return new Response('ok', { status: 200 });
+```
+
+## Race Condition: Webhook Arrives Before BillingChange Record
+
+A webhook may arrive before the app has recorded the merchant's `BillingChange` intent (e.g.,
+the checkout return route hasn't been hit yet). In that case:
+
+- Apply the subscription fields that are present in the webhook (`status`, `plan_id`, `channel_count`).
+- Log a warning that the `BillingChange` record was missing.
+- Do NOT fail the webhook — it would trigger retries and produce duplicate processing once the
+  record arrives.
+- When the return route eventually reconciles, it should be idempotent and simply confirm the
+  already-applied state.
 
 ## Default Route Responsibilities
 
-- checkout route: create immediate hosted checkout for purchase, upgrade, or added channels
-- clear-pending-checkout route: abandon stalled hosted checkout
-- schedule-change route: store downgrade or channel-removal intent for period end
-- apply-scheduled-change route: start the lower-price checkout when due
-- cancel route: cancel current subscription
-- cancel-scheduled-change route: abandon pending period-end change
-- return route: reconcile checkout return into local plan state
-- webhook route: normalize billing payload and reconcile local plan state
-- status route: expose current plan, billing dates, pending changes, and pricing breakdown
+| Route | Responsibility |
+|-------|---------------|
+| `checkout` | Create immediate hosted checkout for purchase, upgrade, or added channels |
+| `clear-pending-checkout` | Abandon stalled hosted checkout |
+| `schedule-change` | Store downgrade or channel-removal intent for period end |
+| `apply-scheduled-change` | Start the lower-price checkout when due |
+| `cancel` | Cancel current subscription |
+| `cancel-scheduled-change` | Abandon pending period-end change |
+| `return` | Reconcile checkout return into local plan state |
+| `webhook` | Verify payload, run idempotent plan reconciliation |
+| `status` | Expose current plan, billing dates, pending changes, and pricing |
 
 ## Reconciliation Notes
 
-- webhook reconciliation and checkout-return reconciliation should share one plan-sync path
-- pending hosted checkout should be completed when the live subscription matches the expected change
-- cancellation or scheduled free downgrade should collapse local paid state when the subscription is gone
-- if the app owns channel allowlists, reconcile them from the pending billing intent because webhook
-  payloads generally do not include that app-specific choice
+- Webhook reconciliation and checkout-return reconciliation should share one plan-sync path.
+- Pending hosted checkout should be completed when the live subscription matches the expected change.
+- Cancellation or scheduled free downgrade should collapse local paid state when the subscription is gone.
+- If the app owns channel allowlists, reconcile them from the pending billing intent because webhook
+  payloads generally do not include that app-specific choice.
 
 ## Default Pricing Model
 
-- keep plan pricing in code or config, not in ad hoc UI constants
-- if channels add cost, calculate them centrally
-- map external BC plan ids to internal app plan tiers through env/config
+- Keep plan pricing in code or config, not in ad hoc UI constants.
+- If channels add cost, calculate them centrally.
+- Map external BC plan IDs to internal app plan tiers through `BC_PLAN_ID_*` env vars.
 
 ## Risks
 
-- missing plan-id config can silently mis-map stores back to a default tier
-- plan enforcement must remain server-side even when the UI already gates actions
-- scheduled changes require durable local state because they outlive one browser session
-- uninstall may revoke access while durable billing records remain, so reconciliation must tolerate
-  stores with no current access token
+- Missing plan-id config can silently mis-map stores back to a default tier.
+- Plan enforcement must remain server-side even when the UI already gates actions.
+- Scheduled changes require durable local state because they outlive one browser session.
+- Uninstall may revoke access while durable billing records remain, so reconciliation must tolerate
+  stores with no current access token.
+- Duplicate webhook delivery without idempotency protection can double-apply state changes.
 
 ## Related Docs
 
 - [auth-session.md](./auth-session.md)
 - [env-and-secrets.md](./env-and-secrets.md)
+- [unified-billing-api.md](./unified-billing-api.md)

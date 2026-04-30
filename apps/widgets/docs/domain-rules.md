@@ -68,5 +68,5 @@
 
 - [overview.md](./overview.md)
 - [api-surface.md](./api-surface.md)
-- `../../knowledge/bigcommerce/widgets-api.md`
-- `../../knowledge/bigcommerce/billing-webhooks.md`
+- `../../../knowledge/bigcommerce/widgets-api.md`
+- `../../../knowledge/bigcommerce/billing-webhooks.md`

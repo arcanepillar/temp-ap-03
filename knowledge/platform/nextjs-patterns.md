@@ -2,22 +2,22 @@
 
 - Scope: `workspace-shared`
 - Status: `active`
-- Last reviewed: `2026-04-20`
-- Seed source: `page-duplicate/app/**`, `page-duplicate/proxy.ts`, `page-duplicate/AGENTS.md`
+- Last reviewed: `2026-04-29`
+- Seed source: `apps/duplicator/app/**`, `apps/duplicator/proxy.ts`, `apps/duplicator/AGENTS.md`
 
 ## Summary
 
-The default stack in this workspace is Next.js App Router. Use the repo's current framework
-version docs before making framework-level changes, because framework assumptions drift quickly.
+The default stack in this workspace is Next.js App Router. Use the official Next.js docs
+(https://nextjs.org/docs) before making framework-level changes — framework assumptions drift
+quickly between major versions.
 
 ## Rules And Invariants
 
-- read the relevant guide under `node_modules/next/dist/docs/` before framework-level changes
-- use App Router route handlers in `app/api/**`
-- use `proxy.ts`, not `middleware.ts`, for embedded entry gating in the default stack
-- keep server-only logic in `lib/**` and route handlers
-- keep client interaction in `app/components/**`, `context/**`, and `hooks/**`
-- treat embedded entry protection and authenticated API authorization as separate layers
+- Use App Router route handlers in `app/api/**`.
+- For embedded entry gating use `proxy.ts`, not `middleware.ts` — see [working-rules.md](../working-rules.md) for the canonical rule and rationale.
+- Keep server-only logic in `lib/**` and route handlers.
+- Keep client interaction in `app/components/**`, `context/**`, and `hooks/**`.
+- Treat embedded entry protection and authenticated API authorization as separate layers.
 
 ## Structure Defaults
 
@@ -28,18 +28,45 @@ version docs before making framework-level changes, because framework assumption
 - `hooks/**`: SWR wrappers and client interaction helpers
 - `lib/**`: services, security, DB helpers, and shared utilities
 
+## Error Handling
+
+Route handlers should funnel errors through one shared helper rather than scattering try/catch
+with ad hoc status codes. A minimal pattern:
+
+```ts
+// lib/api-error.ts
+export class AppError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+// In a route handler:
+try {
+  // ... business logic
+} catch (err) {
+  if (err instanceof AppError) {
+    return Response.json({ error: err.message }, { status: err.status });
+  }
+  console.error(err);
+  return Response.json({ error: 'internal error' }, { status: 500 });
+}
+```
+
 ## Documentation Conventions
 
-- add concise TSDoc for exported services, hooks, utilities, and complex components
-- reserve inline comments for non-obvious boundaries, invariants, side effects, or workarounds
-- do not narrate line-by-line mechanics; comment the intent and the non-obvious constraint
+- Add concise TSDoc for exported services, hooks, utilities, and complex components.
+- Reserve inline comments for non-obvious boundaries, invariants, side effects, or workarounds.
+- Do not narrate line-by-line mechanics; comment the intent and the non-obvious constraint.
 
 ## Risks
 
-- old Next.js assumptions about middleware, data fetching, or rendering can be wrong
-- mixing embedded-app constraints with generic web-app assumptions can break iframe behavior
+- Old Next.js assumptions about middleware, data fetching, or rendering can be wrong — check the
+  current docs for the installed version before relying on memory.
+- Mixing embedded-app constraints with generic web-app assumptions can break iframe behavior.
 
 ## Related Docs
 
+- [../working-rules.md](../working-rules.md)
 - [prisma-patterns.md](./prisma-patterns.md)
 - [testing-strategy.md](./testing-strategy.md)

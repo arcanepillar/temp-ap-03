@@ -105,27 +105,15 @@ The platform uses a single pnpm workspace monorepo.
 arcane-and-pillar/
 │
 ├── apps/
-│   ├── website/              # Next.js marketing/docs website — Cloudflare
+│   ├── website/              # Next.js marketing/docs website — Cloudflare Pages
 │   ├── cms/                  # Payload CMS — Railway
-│   ├── platform-api/         # Hono API layer — Railway
-│   ├── widget-provider/      # BigCommerce Widgets App — Cloudflare or Railway
-│   ├── store-locator/        # Future BigCommerce app
-│   ├── shipping-rates/       # Future BigCommerce app, likely Railway/Postgres
-│   └── future-apps/
+│   ├── duplicator/           # Page Duplicator BC app — Railway
+│   ├── widgets/              # Widget Templates BC app — Railway
+│   └── billing-server/       # Local BC Unified Billing API mock (dev only)
 │
 ├── packages/
-│   ├── ui/                   # Shared design system and React components
-│   ├── app-shell/            # Shared embedded app layout/navigation shell
-│   ├── config/               # Shared TS/ESLint/Tailwind config
-│   ├── types/                # Shared TypeScript types
-│   ├── content-client/       # Client for CMS public app-content API
-│   ├── platform-client/      # Client for Platform API
-│   ├── platform-types/       # Shared Platform API request/response types
-│   ├── bigcommerce-auth/     # BigCommerce OAuth/load/uninstall verification helpers
-│   ├── bigcommerce-billing/  # BigCommerce billing helpers/shared logic
-│   ├── billing/              # Generic billing/subscription domain logic
-│   ├── logging/              # Shared logging utilities
-│   └── validators/           # Shared Zod schemas
+│   ├── ui/                   # Shared design system and React components (skeleton)
+│   └── content-client/       # Typed SDK for Payload CMS REST API (skeleton)
 │
 ├── content/
 │   ├── docs/                 # MDX docs
@@ -133,15 +121,17 @@ arcane-and-pillar/
 │   └── changelog/            # MDX or CMS-backed changelog
 │
 ├── knowledge/                # Internal architecture and implementation docs
-│   ├── Architecture.md
-│   ├── railway-setup.md
-│   ├── cloudflare-setup.md
-│   ├── caching-strategy.md
-│   ├── bigcommerce-app-lifecycle.md
-│   ├── platform-api.md
-│   ├── billing.md
-│   ├── security.md
-│   └── deployment-runbook.md
+│   ├── architecture.md
+│   ├── working-rules.md
+│   ├── index.md
+│   ├── bigcommerce/
+│   ├── platform/
+│   ├── infra/                # railway.md, cloudflare.md, caching.md, deployment-runbook.md
+│   ├── bootstrap/
+│   ├── apps/                 # one-page app summaries
+│   ├── packages/             # one-page package summaries
+│   ├── decisions/
+│   └── archive/
 │
 ├── package.json
 ├── pnpm-workspace.yaml
@@ -1017,20 +1007,19 @@ Shared embedded app shell:
 
 ### `@arcane/content-client`
 
-Client for CMS content:
+Typed SDK for the Payload CMS REST API. See `knowledge/packages/content-client.md` for full API shape.
 
-```txt
-getAppContent(appSlug)
-getSupportLinks(appSlug)
-getAnnouncements(appSlug)
+```ts
+import { createContentClient } from '@arcane/content-client';
+
+const cms = createContentClient({ baseUrl: process.env.NEXT_PUBLIC_CMS_URL! });
+
+const posts  = await cms.posts.find({ limit: 10 });
+const page   = await cms.pages.findBySlug('about');
+const docs   = await cms.docs.find({ category: 'getting-started' });
 ```
 
-Should support:
-
-- Timeout
-- Fallback data
-- Safe error handling
-- Optional bearer token
+Supports pagination, `depth`, typed errors, and `fetchOptions` passthrough for Next.js cache control.
 
 ### `@arcane/platform-client`
 

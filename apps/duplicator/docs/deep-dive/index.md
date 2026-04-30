@@ -36,7 +36,7 @@ need implementation detail, module ownership, request paths, or rebuild order.
 
 ## Boundaries
 
-- Cross-app patterns belong in `../../knowledge/`.
+- Cross-app patterns belong in `../../../../knowledge/`.
 - Feature rules, route inventory, and current behavior belong in `../` (the parent app docs folder).
 - This deep-dive section exists to explain the current codebase, not to define reusable platform
   defaults for future apps.

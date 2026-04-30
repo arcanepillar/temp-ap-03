@@ -5,6 +5,8 @@
   "scripts": {
     "dev:website": "pnpm --filter website dev",
     "dev:cms": "pnpm --filter cms dev",
+    "dev:duplicator": "pnpm --filter duplicator dev",
+    "dev:widgets": "pnpm --filter widgets dev",
     "build": "pnpm -r build",
     "build:website": "pnpm --filter website build",
     "build:cms": "pnpm --filter cms build",

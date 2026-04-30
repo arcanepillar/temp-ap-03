@@ -3,7 +3,7 @@
 - Scope: `workspace-shared`
 - Status: `active`
 - Last reviewed: `2026-04-20`
-- Seed source: `page-duplicate/lib/security.ts`, `page-duplicate/proxy.ts`
+- Seed source: `apps/duplicator/lib/security.ts`, `apps/duplicator/proxy.ts`
 
 ## Summary
 

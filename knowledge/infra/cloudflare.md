@@ -43,14 +43,6 @@ Add variables to both **Production** and **Preview** environments (preview can p
 ### From CLI
 
 ```bash
-pnpm deploy:website
-# runs: pnpm --filter website deploy
-# (currently a placeholder — wire in wrangler deploy or pages:deploy)
-```
-
-To deploy with Wrangler directly:
-
-```bash
 cd apps/website
 pnpm build
 npx wrangler pages deploy .next --project-name=arcane-and-pillar-website
@@ -77,7 +69,7 @@ Cloudflare caches static assets automatically. To purge:
 
 - Manually: Cloudflare dashboard → Caching → Purge cache.
 - On deploy: Cloudflare Pages automatically purges the project's cache on each deployment.
-- Programmatically: Use the Cloudflare API (see caching-strategy.md for details).
+- Programmatically: Use the Cloudflare API (see caching.md for details).
 
 ## Workers & KV (optional future use)
 

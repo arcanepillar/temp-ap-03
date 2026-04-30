@@ -3,7 +3,7 @@
 - Scope: `workspace-shared`
 - Status: `active`
 - Last reviewed: `2026-04-20`
-- Seed source: `page-duplicate/app/api/bc/*.ts`, `page-duplicate/lib/services/bigcommerce-content.ts`
+- Seed source: `apps/duplicator/app/api/bc/*.ts`, `apps/duplicator/lib/services/bigcommerce-content.ts`
 
 ## Summary
 

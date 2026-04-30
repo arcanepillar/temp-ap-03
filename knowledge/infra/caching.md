@@ -1,6 +1,6 @@
 # Caching Strategy
 
-This document covers how content is cached across the stack — from the CMS to the website to end-user browsers.
+How content is cached across the stack — from the CMS to the website to end-user browsers.
 
 ## Layers
 
@@ -8,58 +8,69 @@ This document covers how content is cached across the stack — from the CMS to 
 Browser cache
     └── Cloudflare CDN cache
             └── Next.js fetch cache (Data Cache)
-                    └── CMS /app-content endpoint (Railway)
+                    └── CMS REST API (Railway)
                                 └── Postgres (Railway)
 ```
 
 ## CMS (Railway)
 
 - Payload CMS does not add HTTP cache headers by default.
-- The `/app-content/:slug` endpoint should return `Cache-Control: s-maxage=60, stale-while-revalidate=300` to allow Cloudflare to cache it at the edge.
-- Database queries are fast on Railway Postgres but Railway does not auto-scale; avoid high-frequency polling from the website.
+- The CMS REST endpoints should return `Cache-Control: s-maxage=60, stale-while-revalidate=300` to allow Cloudflare to cache them at the edge.
+- Railway Postgres is fast but Railway does not auto-scale — avoid high-frequency polling from the website.
 
 ## Next.js Data Cache (apps/website)
 
 Next.js App Router caches `fetch()` responses by default (Data Cache, persisted across requests and deploys unless explicitly opted out).
 
-### Static content (docs, guides, changelog)
+All CMS content is fetched at runtime via `@arcane/content-client` — there is no MDX bundling at build time.
 
-These come from the `content/` directory as MDX files and are bundled at build time — no runtime fetch required.
-
-### CMS content
-
-Use `fetch` with `next.revalidate` to control freshness:
+### Fetching with revalidation
 
 ```ts
-// Revalidate every 60 seconds (ISR-style)
-const data = await getAppContent(slug, {
+import { createContentClient } from '@arcane/content-client';
+
+const cms = createContentClient({ baseUrl: process.env.NEXT_PUBLIC_CMS_URL! });
+
+// ISR-style: revalidate every 60 seconds
+const posts = await cms.posts.find({ limit: 10 });
+const page  = await cms.pages.findBySlug('about');
+```
+
+`createContentClient` uses `fetch` internally. To pass Next.js cache options, use the `fetchOptions` param:
+
+```ts
+const cms = createContentClient({
   baseUrl: process.env.NEXT_PUBLIC_CMS_URL!,
-  timeoutMs: 5000,
-})
-// Internally wraps fetch; pass Next.js cache options through options if needed
+  fetchOptions: { next: { revalidate: 60 } },
+});
 ```
 
-Or tag-based revalidation (recommended for Payload):
+### Tag-based revalidation (recommended)
 
 ```ts
-fetch(url, { next: { tags: ['app-content', `app-content-${slug}`] } })
+const cms = createContentClient({
+  baseUrl: process.env.NEXT_PUBLIC_CMS_URL!,
+  fetchOptions: { next: { tags: ['cms-content'] } },
+});
 ```
 
-Then revalidate from a Payload hook or webhook:
+Trigger revalidation from a Payload `afterChange` hook or webhook:
 
 ```ts
-// In a Payload afterChange hook:
 await fetch(`${process.env.WEBSITE_URL}/api/revalidate`, {
   method: 'POST',
   headers: { Authorization: `Bearer ${process.env.REVALIDATE_SECRET}` },
-  body: JSON.stringify({ tag: 'app-content' }),
-})
+  body: JSON.stringify({ tag: 'cms-content' }),
+});
 ```
 
 ### Opting out of cache (real-time data)
 
 ```ts
-fetch(url, { cache: 'no-store' })
+const cms = createContentClient({
+  baseUrl: process.env.NEXT_PUBLIC_CMS_URL!,
+  fetchOptions: { cache: 'no-store' },
+});
 ```
 
 Use sparingly — defeats Cloudflare edge caching too.
@@ -94,10 +105,6 @@ Next.js sets `Cache-Control: public, max-age=0, must-revalidate` on HTML respons
 | Content type | Freshness target | Strategy |
 |-------------|-----------------|----------|
 | Static assets (JS/CSS) | Immutable | Hashed filenames, long max-age |
-| ISR pages | 60s | `next.revalidate = 60` |
-| App content API | 60s | `s-maxage=60, stale-while-revalidate=300` |
-| Docs/guides (MDX) | On deploy | Static generation, purge on deploy |
-
-## Content Client Timeout
-
-`getAppContent` defaults to a 5 second timeout (`timeoutMs: 5000`) and returns `fallback ?? null` on failure. Always provide a `fallback` in production so a CMS outage does not crash the website.
+| ISR pages | 60s | `fetchOptions: { next: { revalidate: 60 } }` |
+| CMS REST API | 60s | `s-maxage=60, stale-while-revalidate=300` |
+| On-demand updates | Instant | Tag-based revalidation from Payload hook |

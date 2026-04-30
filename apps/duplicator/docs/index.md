@@ -19,4 +19,4 @@ widget content across channels and templates.
 
 ## Shared Knowledge
 
-- [../../knowledge/index.md](../../knowledge/index.md) — workspace-wide pattern index
+- [../../../knowledge/index.md](../../../knowledge/index.md) — workspace-wide pattern index

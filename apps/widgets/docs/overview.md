@@ -94,5 +94,5 @@ Beyond the standard `User`, `Store`, `StoreUser`, `Plan`, `BillingChange`:
 
 - [domain-rules.md](./domain-rules.md)
 - [api-surface.md](./api-surface.md)
-- `../../knowledge/bigcommerce/widgets-api.md`
+- `../../../knowledge/bigcommerce/widgets-api.md`
 - `../../ai/progress/current-task.md`

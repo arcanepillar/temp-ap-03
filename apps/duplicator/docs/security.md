@@ -35,6 +35,6 @@ model. The main trust boundary is still the authenticated server route.
 
 ## Security Dependencies
 
-- Reusable auth/session model: [../../knowledge/bigcommerce/auth-session.md](../../knowledge/bigcommerce/auth-session.md)
-- Embed and cookie rules: [../../knowledge/bigcommerce/embed-security.md](../../knowledge/bigcommerce/embed-security.md)
-- Env and secret handling: [../../knowledge/bigcommerce/env-and-secrets.md](../../knowledge/bigcommerce/env-and-secrets.md)
+- Reusable auth/session model: [../../../knowledge/bigcommerce/auth-session.md](../../../knowledge/bigcommerce/auth-session.md)
+- Embed and cookie rules: [../../../knowledge/bigcommerce/embed-security.md](../../../knowledge/bigcommerce/embed-security.md)
+- Env and secret handling: [../../../knowledge/bigcommerce/env-and-secrets.md](../../../knowledge/bigcommerce/env-and-secrets.md)

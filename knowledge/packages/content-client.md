@@ -1,0 +1,57 @@
+# Package: @arcane/content-client
+
+- Package name: `@arcane/content-client`
+- Location: `packages/content-client/`
+- Entry: `packages/content-client/src/index.ts`
+- Status: skeleton — needs implementation
+
+## Purpose
+
+Typed TypeScript SDK for consuming the Payload CMS REST API. Provides typed helpers for every
+CMS collection so consumers (website, future BC apps) don't hand-roll fetch calls.
+
+## Consumers
+
+- `apps/website` — imports `@arcane/content-client` (via workspace: protocol) to fetch all content
+
+## Intended API Shape
+
+```typescript
+import { createContentClient } from '@arcane/content-client';
+
+const client = createContentClient({ baseUrl: process.env.NEXT_PUBLIC_CMS_URL });
+
+// Typed query helpers per collection
+const posts   = await client.posts.find({ limit: 10 });
+const page    = await client.pages.findBySlug('about');
+const docs    = await client.docs.find({ category: 'getting-started' });
+const guides  = await client.guides.find();
+const media   = await client.media.findById(id);
+```
+
+## Implementation Requirements
+
+- Thin wrapper over `fetch` — no heavy dependencies
+- Returns typed data matching Payload-generated types (or hand-rolled interfaces)
+- Supports pagination params (`limit`, `page`, `where`)
+- Handles `depth` param for populated relations
+- Error handling: throw typed errors on non-2xx, expose status
+- Works in Next.js server components (no browser-only APIs)
+
+## Current State
+
+`packages/content-client/src/index.ts` is empty. Implementation needed.
+
+See `apps/website/docs/monorepo-integration.md` for the work plan.
+
+## Configuration
+
+Consumers pass `baseUrl` at construction. No hardcoded URLs in the package.
+
+```typescript
+// In apps/website/lib/cms.ts
+import { createContentClient } from '@arcane/content-client';
+export const cms = createContentClient({
+  baseUrl: process.env.NEXT_PUBLIC_CMS_URL!,
+});
+```

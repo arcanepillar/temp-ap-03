@@ -3,7 +3,7 @@
 - Scope: `workspace-shared`
 - Status: `active`
 - Last reviewed: `2026-04-20`
-- Seed source: `page-duplicate/prisma/schema.prisma`, `page-duplicate/lib/prisma.ts`, `page-duplicate/lib/db.ts`
+- Seed source: `apps/duplicator/prisma/schema.prisma`, `apps/duplicator/lib/prisma.ts`, `apps/duplicator/lib/db.ts`
 
 ## Summary
 
