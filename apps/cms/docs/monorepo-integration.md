@@ -12,12 +12,14 @@ needs to match the actual API shapes the CMS exposes.
 
 ## Priority 1 — Define Core Collections
 
-- [ ] **Posts** — blog posts (title, slug, content, author, publishedAt, category, tags, coverImage)
-- [ ] **Pages** — marketing pages (title, slug, content blocks, SEO metadata)
-- [ ] **Docs** — documentation articles (title, slug, content, section, order, app)
-- [ ] **Guides** — how-to guides (title, slug, content, app, difficulty, estimatedTime)
-- [ ] **Media** — file uploads via R2 (already configured, just needs collection defined)
-- [ ] **Categories / Tags** — taxonomy collections referenced by Posts
+- [x] **Posts** — blog posts (title, slug, content, author, publishedAt, category, tags, coverImage)
+- [x] **Pages** — marketing pages (title, slug, content blocks, SEO metadata)
+- [x] **Docs** — documentation articles (title, slug, content, section, order, app)
+- [x] **Guides** — how-to guides (title, slug, content, app, difficulty, estimatedTime)
+- [x] **Apps** — app landing/dashboard metadata (name, slug, docs/support URLs, summary, SEO)
+- [x] **App Feature Pages** — per-app feature/widget pages (title, slug, app, summary, cover image, content blocks)
+- [x] **Media** — file uploads via R2
+- [x] **Categories / Tags** — taxonomy collections referenced by Posts
 
 Note: Collection fields define the REST API shape that `@arcane/content-client` must match.
 Define collections before implementing the client SDK.
@@ -26,38 +28,46 @@ Define collections before implementing the client SDK.
 
 ## Priority 2 — Access Control
 
-- [ ] **Public read for published content** — posts, pages, docs, guides should be readable
+- [x] **Public read for published content** — posts, pages, docs, guides should be readable
   without authentication for published items
-- [ ] **Draft mode** — unpublished content should require authentication
-- [ ] **Admin-only write** — all create/update/delete operations require admin session
+- [x] **Draft mode** — unpublished content requires authentication
+- [x] **Admin-only write** — all create/update/delete operations require admin session
+
+## Priority 3 — App Dashboard Content API
+
+- [x] **App content collections** — banners, announcements, FAQs, promotions, support links,
+  onboarding steps, feature flags, and changelog entries
+- [x] **Public aggregate endpoint** — `GET /app-content/[appSlug]`
+- [x] **Cache headers** — `Cache-Control: public, s-maxage=300, stale-while-revalidate=3600`
+- [x] **Safe response shape** — strips draft/status/system fields from app-content entries
 
 ---
 
-## Priority 3 — Verify REST API for Content Client
+## Priority 4 — Verify REST API for Content Client
 
-- [ ] **Test collection endpoints** — `GET /api/posts`, `GET /api/posts/[slug]`, etc.
-- [ ] **Document query params** — confirm `limit`, `page`, `where`, `depth` behavior
-- [ ] **Export collection type interfaces** for use in `@arcane/content-client`
-  - Run `pnpm generate:types` and export types from `src/payload-types.ts`
+- [x] **Test collection endpoints** — public reads and access control covered by integration tests
+- [x] **Document query params** — `@arcane/content-client` supports `limit`, `page`, `where`, `depth`, and `sort`
+- [x] **Collection type interfaces** for use in `@arcane/content-client`
+  - Run `pnpm generate:types`; the client keeps hand-written public interfaces aligned to the generated shapes.
 
 ---
 
-## Priority 4 — Content / `content/` Folder Alignment
+## Priority 5 — Content / `content/` Folder Alignment
 
 The `content/` folder at the repo root is for source content files (markdown, MDX) that get
 imported or pushed into the CMS. This is optional — some teams manage all content in the CMS
 admin UI. Decide the editorial workflow:
 
-- [ ] **Option A: CMS-first** — all content created/edited in Payload admin UI; `content/` not used
+- [x] **Option A: CMS-first** — all content created/edited in Payload admin UI; `content/` not used
 - [ ] **Option B: File-first** — markdown files in `content/` as source, imported into CMS on deploy
 - Recommendation: start with CMS-first (Option A) for simplicity
 
 ---
 
-## Priority 5 — Railway Deploy
+## Priority 6 — Railway Deploy
 
-- [ ] **Verify Dockerfile** is in `apps/cms/` and correct for Railway
-- [ ] **Set all required environment variables** in Railway service:
+- [x] **Verify Dockerfile** is in `apps/cms/` and correct for Railway
+- [x] **Set all required environment variables** in Railway service:
   `DATABASE_URL`, `PAYLOAD_SECRET`, `NEXT_PUBLIC_SERVER_URL`, and R2 vars
 - [ ] **Confirm R2 bucket** is created and CORS configured for uploads
 - [ ] **Test media upload** end-to-end in staging

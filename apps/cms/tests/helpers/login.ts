@@ -18,13 +18,23 @@ export async function login({
   serverURL = 'http://localhost:3000',
   user,
 }: LoginOptions): Promise<void> {
-  await page.goto(`${serverURL}/admin/login`)
+  await page.goto(`${serverURL}/admin/login`, {
+    waitUntil: 'domcontentloaded',
+  })
 
-  await page.fill('#field-email', user.email)
-  await page.fill('#field-password', user.password)
-  await page.click('button[type="submit"]')
+  const emailField = page.locator('#field-email')
+  const passwordField = page.locator('#field-password')
 
-  await page.waitForURL(`${serverURL}/admin`)
+  await expect(emailField).toBeVisible({
+    timeout: 60000,
+  })
+  await emailField.fill(user.email)
+  await passwordField.fill(user.password)
+  await page.locator('button[type="submit"]').click()
+
+  await page.waitForURL(`${serverURL}/admin`, {
+    timeout: 60000,
+  })
 
   const dashboardArtifact = page.locator('span[title="Dashboard"]')
   await expect(dashboardArtifact).toBeVisible()

@@ -5,26 +5,28 @@ Last updated: 2026-04-29
 ## Context
 
 The `website` app is in the monorepo at `apps/website/`. It already uses workspace packages
-(`@arcane/content-client`, `@arcane/ui`) via `workspace:*`. The primary gap is that both
-packages are skeletons that need implementation.
+(`@arcane/content-client`, `@arcane/ui`) via `workspace:*`. The content client now exposes the
+CMS REST contract; the primary website gap is building pages against that client and fleshing out
+`@arcane/ui`.
 
 ---
 
 ## Priority 1 — Implement `@arcane/content-client`
 
-The website imports `@arcane/content-client` but the package is empty. This is the top blocker.
+The website imports `@arcane/content-client`, which now exposes typed helpers for CMS collections
+and `/app-content/[appSlug]`.
 
-- [ ] **Design and implement `createContentClient`**
+- [x] **Design and implement `createContentClient`**
   - Typed fetch wrapper over the CMS REST API (`/api/[collection]`)
   - Pagination support (`limit`, `page`, `where`)
   - `depth` param for populated relations
   - Edge-compatible (no Node.js-only APIs)
   - See `knowledge/packages/content-client.md` for the intended API shape.
 
-- [ ] **Generate or hand-write CMS type interfaces**
+- [x] **Generate or hand-write CMS type interfaces**
   - Option A: Run `pnpm generate:types` in `apps/cms/` and import the types from there.
   - Option B: Hand-write interfaces matching CMS collection shapes.
-  - Prefer Option A to stay in sync with CMS schema changes.
+  - Current implementation uses hand-written public interfaces aligned to CMS generated types.
 
 - [ ] **Create `apps/website/lib/cms.ts`**
   - Single instantiation of the content client with `NEXT_PUBLIC_CMS_URL`.
@@ -38,6 +40,7 @@ The website imports `@arcane/content-client` but the package is empty. This is t
 - [ ] **Docs** — documentation pages from CMS `docs` collection, linked to `content/docs/`
 - [ ] **Guides** — guide pages from CMS `guides` collection, linked to `content/guides/`
 - [ ] **App product pages** — per-app marketing pages (duplicator, widgets)
+- [ ] **App feature pages** — feature/widget detail pages from CMS `appFeaturePages`
 
 ---
 

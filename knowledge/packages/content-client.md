@@ -3,7 +3,7 @@
 - Package name: `@arcane/content-client`
 - Location: `packages/content-client/`
 - Entry: `packages/content-client/src/index.ts`
-- Status: skeleton — needs implementation
+- Status: implemented — typed REST client for CMS collections and app content
 
 ## Purpose
 
@@ -24,6 +24,9 @@ const client = createContentClient({ baseUrl: process.env.NEXT_PUBLIC_CMS_URL })
 // Typed query helpers per collection
 const posts   = await client.posts.find({ limit: 10 });
 const page    = await client.pages.findBySlug('about');
+const feature = await client.appFeaturePages.findBySlug('countdown-timer', {
+  where: { app: { equals: appId } },
+});
 const docs    = await client.docs.find({ category: 'getting-started' });
 const guides  = await client.guides.find();
 const media   = await client.media.findById(id);
@@ -40,9 +43,8 @@ const media   = await client.media.findById(id);
 
 ## Current State
 
-`packages/content-client/src/index.ts` is empty. Implementation needed.
-
-See `apps/website/docs/monorepo-integration.md` for the work plan.
+`packages/content-client/src/index.ts` exports `createContentClient`, collection helpers, typed
+errors, and fallback-friendly `getAppContent`.
 
 ## Configuration
 

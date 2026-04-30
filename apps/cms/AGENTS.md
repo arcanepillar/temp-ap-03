@@ -38,7 +38,7 @@ consumed by `@arcane/content-client`. Media on Cloudflare R2. Deployed to Railwa
 - Media handled by `@payloadcms/storage-s3` → R2
 - REST API at `/api/[collection]` is the primary integration surface
 - Required env: `DATABASE_URL`, `PAYLOAD_SECRET`, `NEXT_PUBLIC_SERVER_URL`
-- R2 env: `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`
+- R2 env: `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_REGION`
 
 ## Task-Based Knowledge
 

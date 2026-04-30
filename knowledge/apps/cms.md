@@ -15,7 +15,7 @@ as the media host backed by Cloudflare R2.
 
 ## Key Capabilities
 
-- Payload 3.x collections: posts, pages, docs, guides, products, media
+- Payload 3.x collections: posts, pages, docs, guides, apps, app feature pages, app dashboard content, media
 - REST API at `/api/[collection]` consumed by `@arcane/content-client`
 - Cloudflare R2 via `@payloadcms/storage-s3` for media uploads
 - PostgreSQL on Railway for content storage
@@ -41,7 +41,7 @@ as the media host backed by Cloudflare R2.
 Key vars (see `apps/cms/.env.example` for full list):
 - `DATABASE_URL` — Railway Postgres
 - `PAYLOAD_SECRET` — Payload session encryption
-- `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` — R2 credentials
+- `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` — R2 credentials
 - `NEXT_PUBLIC_SERVER_URL` — public base URL for media and API
 
 ## Commands

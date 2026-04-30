@@ -36,11 +36,11 @@ PREVIEW_SECRET         # random string for live preview auth
 If using Cloudflare R2 for media:
 
 ```
-S3_BUCKET              # R2 bucket name
-S3_ACCESS_KEY_ID       # R2 access key
-S3_SECRET_ACCESS_KEY   # R2 secret key
-S3_ENDPOINT            # https://<account-id>.r2.cloudflarestorage.com
-S3_REGION              # auto (or us-east-1 for compatibility)
+R2_BUCKET              # R2 bucket name
+R2_ACCESS_KEY_ID       # R2 access key
+R2_SECRET_ACCESS_KEY   # R2 secret key
+R2_ENDPOINT            # https://<account-id>.r2.cloudflarestorage.com
+R2_REGION              # auto
 ```
 
 ### Database Migrations

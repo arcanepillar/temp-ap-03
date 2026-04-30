@@ -29,15 +29,16 @@ via BC Unified Billing.
 ## Commands
 
 ```bash
-npm run dev
-npm run lint
-npm run test
-npm run test:coverage
-npm run build        # prisma generate + prisma migrate deploy + next build (side-effectful)
-npx prisma generate
+pnpm dev
+pnpm lint
+pnpm test
+pnpm test:coverage
+pnpm typecheck
+pnpm build        # prisma generate + prisma migrate deploy + next build (side-effectful)
+pnpm exec prisma generate
 ```
 
-Use `npm run lint` for light validation. Only run `npm run build` when DB migration is intentional.
+Use `pnpm lint` for light validation. Only run `pnpm build` when DB migration is intentional.
 
 ## Conventions
 
@@ -64,9 +65,9 @@ Key flags:
 
 ## Validation
 
-- Docs/config/light refactors: `npm run lint`
-- Service or plan logic: `npm run test` and `npm run lint`
-- DB-affecting validation: `npm run build` (intentional only)
+- Docs/config/light refactors: `pnpm lint`
+- Service or plan logic: `pnpm test` and `pnpm lint`
+- DB-affecting validation: `pnpm build` (intentional only)
 
 ## Task-Based Knowledge (load only what applies)
 

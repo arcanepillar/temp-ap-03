@@ -5,7 +5,7 @@ import { seedTestUser, cleanupTestUser, testUser } from '../helpers/seedUser'
 test.describe('Admin Panel', () => {
   let page: Page
 
-  test.beforeAll(async ({ browser }, testInfo) => {
+  test.beforeAll(async ({ browser }) => {
     await seedTestUser()
 
     const context = await browser.newContext()
@@ -30,6 +30,22 @@ test.describe('Admin Panel', () => {
     await expect(page).toHaveURL('http://localhost:3000/admin/collections/users')
     const listViewArtifact = page.locator('h1', { hasText: 'Users' }).first()
     await expect(listViewArtifact).toBeVisible()
+  })
+
+  test('can navigate to core content collections', async () => {
+    const collections = [
+      { heading: 'Apps', path: 'apps' },
+      { heading: 'Posts', path: 'posts' },
+      { heading: 'Pages', path: 'pages' },
+      { heading: 'Docs', path: 'docs' },
+      { heading: 'Guides', path: 'guides' },
+    ]
+
+    for (const collection of collections) {
+      await page.goto(`http://localhost:3000/admin/collections/${collection.path}`)
+      await expect(page).toHaveURL(`http://localhost:3000/admin/collections/${collection.path}`)
+      await expect(page.locator('h1', { hasText: collection.heading }).first()).toBeVisible()
+    }
   })
 
   test('can navigate to edit view', async () => {
