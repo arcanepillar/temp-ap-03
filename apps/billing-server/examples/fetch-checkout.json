@@ -1,0 +1,6 @@
+{
+  "query": "query Account($checkoutId: ID!) { account { checkout(id: $checkoutId) { id accountId checkoutUrl status items { edges { node { description status product { id productLevel type } scope { id type } pricingPlan { price { value currencyCode } interval trialDays } subscriptionId redirectUrl } } } } } }",
+  "variables": {
+    "checkoutId": "bc/account/checkout/replace-me"
+  }
+}

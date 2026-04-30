@@ -1,0 +1,26 @@
+{
+  "query": "mutation CreateCheckout($checkout: CreateCheckoutInput!) { checkout { createCheckout(input: $checkout) { checkout { id accountId status checkoutUrl items(first: 1) { edges { node { subscriptionId status product { id type productLevel } scope { id type } pricingPlan { interval price { value currencyCode } trialDays } redirectUrl description } } } } } } }",
+  "variables": {
+    "checkout": {
+      "accountId": "merchant-uuid",
+      "description": "starter plan for 1 channel",
+      "pricingPlan": {
+        "interval": "MONTH",
+        "price": {
+          "currencyCode": "USD",
+          "value": 19
+        }
+      },
+      "product": {
+        "id": "test-app",
+        "productLevel": "starter",
+        "type": "APPLICATION"
+      },
+      "redirectUrl": "http://localhost:3000/api/billing/return?nonce=example",
+      "scope": {
+        "id": "abc123",
+        "type": "STORE"
+      }
+    }
+  }
+}

@@ -1,0 +1,135 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// BigCommerce user identities are global across stores.
+model User {
+  id       Int     @id @default(autoincrement())
+  userId   Int     @unique
+  email    String
+  username String?
+}
+
+/// Store-scoped install state keyed by BigCommerce store hash.
+model Store {
+  id              Int              @id @default(autoincrement())
+  storeHash       String           @unique @db.VarChar(10)
+  accessToken     String?
+  scope           String?
+  adminId         Int?
+  merchantAccountUuid String?
+  uninstalledAt   DateTime?
+  plan            Plan?
+  billingChanges  BillingChange[]
+  duplicationLogs DuplicationLog[]
+  restorePoints   RestorePoint[]
+}
+
+/// Billing and entitlement state is one-to-one with a store. Because uninstall revokes the
+/// install without deleting the Store row, this state now survives uninstall/reinstall cycles.
+model Plan {
+  id               Int       @id @default(autoincrement())
+  storeHash        String    @unique
+  tier             String    @default("free")
+  duplicateCount   Int       @default(0)
+  channelCount     Int       @default(1)
+  /// Free-plan channel lock: set to the first channel used. Null means no duplication yet.
+  lockedChannelId      Int?
+  /// Paid-plan explicit channel allowlist. Empty means "not yet configured" (all channels
+  /// up to channelCount are accessible). Once the merchant saves a selection the array
+  /// acts as the authoritative allowlist.
+  activatedChannelIds  Int[]
+  billingStatus    String    @default("active")
+  subscriptionId   String?
+  trialEndsAt      DateTime?
+  currentPeriodEnd DateTime?
+  cancelScheduledAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store            Store     @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+}
+
+/// Durable record of billing intents and their eventual checkout/cancellation outcomes.
+model BillingChange {
+  id                   Int       @id @default(autoincrement())
+  storeHash            String    @db.VarChar(10)
+  kind                 String
+  status               String
+  targetTier           String?
+  targetChannelIds     Int[]
+  quotedAmount         Decimal   @db.Decimal(10, 2)
+  currencyCode         String    @default("USD")
+  billingInterval      String    @default("MONTH")
+  targetSubscriptionId String?
+  checkoutId           String?
+  checkoutUrl          String?
+  redirectNonce        String    @unique
+  effectiveAt          DateTime?
+  completedAt          DateTime?
+  failureReason        String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  store                Store     @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+
+  @@index([storeHash, status, createdAt])
+}
+
+/// Append-only audit log for copy attempts. Cascade keeps uninstall cleanup simple.
+model DuplicationLog {
+  id             Int      @id @default(autoincrement())
+  storeHash      String
+  channelId      Int      @default(1)
+  sourceTemplate String
+  sourceEntity   String?
+  destTemplate   String
+  destEntity     String?
+  widgetsCopied  Int
+  mode           String   @default("full")
+  status         String   @default("success")
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+
+  store          Store    @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+}
+
+/// Immutable snapshot of a page's widget layout captured before a duplication.
+/// Keyed by store + channel + template + entity so the UI can show a scoped
+/// timeline per page. Only the most recent RESTORE_POINT_LIMIT entries per
+/// key are kept — older rows are pruned by the createRestorePoint helper.
+model RestorePoint {
+  id           Int      @id @default(autoincrement())
+  storeHash    String
+  channelId    Int      @default(1)
+  templateFile String
+  entityId     String?
+  /// Page name captured at snapshot time, for display only.
+  pageLabel    String?
+  /// Widget count at snapshot time, to show a meaningful summary in the UI.
+  widgetCount  Int      @default(0)
+  /// Serialized Region[] JSON. Application layer rejects payloads above 500 KB.
+  regionsJson  String   @db.Text
+  /// What triggered this snapshot: 'pre_duplicate' | 'manual'.
+  trigger      String   @default("pre_duplicate")
+  createdAt    DateTime @default(now())
+
+  store        Store    @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+
+  @@index([storeHash, channelId, templateFile, entityId, createdAt])
+}
+
+/// Join table that authorizes which BC users can act within which stores.
+model StoreUser {
+  id        Int     @id @default(autoincrement())
+  userId    Int
+  storeHash String  @db.VarChar(10)
+  isAdmin   Boolean @default(false)
+
+  @@unique([userId, storeHash])
+}

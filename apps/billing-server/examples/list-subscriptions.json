@@ -1,0 +1,12 @@
+{
+  "query": "query ListSubscriptions($filters: SubscriptionFiltersInput, $first: Int, $after: String) { account { subscriptions(filters: $filters, first: $first, after: $after) { pageInfo { hasNextPage hasPreviousPage startCursor endCursor } edges { cursor node { id accountId activationDate pricePerInterval { value currencyCode } billingInterval status scope { type id } product { productLevel id type } createdAt currentPeriodEnd updatedAt } } } } }",
+  "variables": {
+    "first": 10,
+    "filters": {
+      "productId": "test-app",
+      "productType": "APPLICATION",
+      "scopeId": "abc123",
+      "scopeType": "STORE"
+    }
+  }
+}

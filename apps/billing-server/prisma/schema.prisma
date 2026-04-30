@@ -1,0 +1,131 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model MerchantAccount {
+  id            Int            @id @default(autoincrement())
+  accountId     String         @unique
+  displayName   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  storeScopes   StoreScope[]
+  checkouts     Checkout[]
+  subscriptions Subscription[]
+}
+
+model StoreScope {
+  id                Int             @id @default(autoincrement())
+  scopeId           String          @unique @db.VarChar(32)
+  scopeType         String          @default("STORE")
+  merchantAccountId Int
+  displayName       String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  merchantAccount   MerchantAccount @relation(fields: [merchantAccountId], references: [id], onDelete: Cascade)
+  checkouts         Checkout[]
+  subscriptions     Subscription[]
+
+  @@index([merchantAccountId])
+}
+
+model Checkout {
+  id                String          @id
+  status            String
+  checkoutUrl       String
+  redirectUrl       String
+  accountId         String
+  scopeId           String          @db.VarChar(32)
+  scopeType         String
+  productId         String
+  productType       String
+  productLevel      String
+  billingInterval   String
+  priceValue        Decimal         @db.Decimal(10, 2)
+  currencyCode      String          @default("USD")
+  subscriptionId    String?
+  description       String
+  trialDays         Int?
+  requestJson       Json
+  responseJson      Json
+  completionJson    Json?
+  expiresAt         DateTime
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  merchantAccount   MerchantAccount @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
+  storeScope        StoreScope      @relation(fields: [scopeId], references: [scopeId], onDelete: Cascade)
+  subscription      Subscription?   @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  events            BillingEvent[]
+
+  @@index([scopeId, status, createdAt])
+  @@index([subscriptionId])
+}
+
+model Subscription {
+  id                String          @id
+  accountId         String
+  activationDate    DateTime
+  billingInterval   String
+  currentPeriodEnd  DateTime?
+  updatedAt         DateTime        @updatedAt
+  status            String
+  scopeId           String          @db.VarChar(32)
+  scopeType         String
+  priceValue        Decimal         @db.Decimal(10, 2)
+  currencyCode      String          @default("USD")
+  productId         String
+  productType       String
+  productLevel      String
+  cancelledAt       DateTime?
+  trialEndsAt       DateTime?
+  createdAt         DateTime        @default(now())
+  merchantAccount   MerchantAccount @relation(fields: [accountId], references: [accountId], onDelete: Cascade)
+  storeScope        StoreScope      @relation(fields: [scopeId], references: [scopeId], onDelete: Cascade)
+  checkouts         Checkout[]
+  events            BillingEvent[]
+  webhookDeliveries WebhookDelivery[]
+
+  @@index([scopeId, productId, productType, status])
+  @@index([accountId])
+}
+
+model BillingEvent {
+  id             Int           @id @default(autoincrement())
+  type           String
+  checkoutId     String?
+  subscriptionId String?
+  payloadJson    Json
+  responseJson   Json?
+  createdAt      DateTime      @default(now())
+  checkout       Checkout?     @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([type, createdAt])
+  @@index([checkoutId])
+  @@index([subscriptionId])
+}
+
+model WebhookDelivery {
+  id             Int           @id @default(autoincrement())
+  subscriptionId String?
+  storeHash      String
+  targetUrl      String
+  payloadJson    Json
+  signedPayload  String
+  status         String        @default("pending")
+  attempts       Int           @default(0)
+  nextAttemptAt  DateTime      @default(now())
+  lastAttemptAt  DateTime?
+  lastStatusCode Int?
+  lastResponse   String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@index([subscriptionId])
+}

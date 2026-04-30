@@ -1,0 +1,5 @@
+ALTER TABLE "WidgetTemplate"
+    ADD COLUMN "version" INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE "StoreWidgetTemplate"
+    ADD COLUMN "version" INTEGER NOT NULL DEFAULT 1;
