@@ -3,7 +3,7 @@ import { collectTemplateVariablesFromSchema } from '@/lib/template-authoring';
 import {
     findActiveEachContext,
     getHandlebarsCompletionResult,
-} from '@/app/components/shared/template-editor-autocomplete';
+} from '@/src/client/components/shared/template-editor-autocomplete';
 
 const schema = [
     {

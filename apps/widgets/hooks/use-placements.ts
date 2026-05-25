@@ -23,11 +23,17 @@ export type PlacementRow = {
 };
 
 export function usePlacements(pageTemplate?: string) {
-    const { channelId } = useAppShell();
+    const { channelId, channelReady } = useAppShell();
     const qs = new URLSearchParams({ channel_id: String(channelId) });
     if (pageTemplate) qs.set('page_template', pageTemplate);
 
-    return useSWR<PlacementRow[]>(`/api/placements?${qs.toString()}`, fetcher);
+    // Suspend until the channel is confirmed — avoids a request to channel 1
+    // when the merchant's plan covers a different channel.
+    return useSWR<PlacementRow[]>(channelReady ? `/api/placements?${qs.toString()}` : null, fetcher);
+}
+
+export function useAllPlacements() {
+    return useSWR<PlacementRow[]>('/api/placements?channel_id=all', fetcher);
 }
 
 export function usePlacementMutations() {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useBillingStatus } from './use-billing-status';
 import { useChannels } from './use-channels';
 import { usePlan } from './use-plan';
@@ -48,13 +48,15 @@ export function useBillingState({ isOpen }: Options = {}) {
         new Set(currentChannelIds),
     );
 
-    // Optional visibility gating keeps this hook reusable for future compact surfaces
-    // while the routed billing page continues to resync on every upstream change.
-    useEffect(() => {
+    const [prevCurrentChannelIds, setPrevCurrentChannelIds] = useState(currentChannelIds);
+    const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+    if (prevCurrentChannelIds !== currentChannelIds || prevIsOpen !== isOpen) {
+        setPrevCurrentChannelIds(currentChannelIds);
+        setPrevIsOpen(isOpen);
         if (isOpen === undefined || isOpen) {
             setSelectedChannels(new Set(currentChannelIds));
         }
-    }, [currentChannelIds, isOpen]);
+    }
 
     const proposedChannelIds = useMemo(
         () => normalizeChannelIds(Array.from(selectedChannels)),
@@ -83,7 +85,6 @@ export function useBillingState({ isOpen }: Options = {}) {
     const scheduledChangeNeedsCheckout = useMemo(() => {
         // Intentional: compares the effective date against the current wall-clock time.
         // Date.now() is safe here — it is a read-only snapshot, not a side effect.
-        // eslint-disable-next-line react-hooks/purity
         const now = Date.now();
         return Boolean(
             billing?.pendingChange &&
@@ -92,7 +93,7 @@ export function useBillingState({ isOpen }: Options = {}) {
                 billing.pendingChange.effectiveAt &&
                 new Date(billing.pendingChange.effectiveAt).getTime() <= now,
         );
-    }, [billing?.pendingChange]);
+    }, [billing]);
 
     const upgradeTarget: Exclude<PlanTier, 'free'> | null =
         tier === 'free'

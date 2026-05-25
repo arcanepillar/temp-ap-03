@@ -1,43 +1,34 @@
+import {
+    canUseFeature,
+    centsToDollars,
+    getChannelAddonPriceCents,
+    getPlan,
+} from '@arcane/billing';
 import type { PlanTier, PlanFeatures } from '../../types';
+import {
+    WIDGETS_PLAN_FEATURES,
+    mapProductLevelToPlanTier,
+    widgetsBillingCatalog,
+} from '@/lib/billing/catalog';
 
 /**
  * Canonical plan feature matrix. API route handlers and client gates both
  * derive their entitlement checks from this single source.
  */
-export const PLAN_LIMITS: Record<PlanTier, PlanFeatures> = {
-    free: {
-        maxChannels: 1,
-        merchantTemplates: false,
-        placementHistory: false,
-    },
-    starter: {
-        maxChannels: null,
-        merchantTemplates: false,
-        placementHistory: true,
-    },
-    pro: {
-        maxChannels: null,
-        merchantTemplates: false,
-        placementHistory: true,
-    },
-    plus: {
-        maxChannels: null,
-        merchantTemplates: true,
-        placementHistory: true,
-    },
-};
+export const PLAN_LIMITS: Record<PlanTier, PlanFeatures> = WIDGETS_PLAN_FEATURES;
 
 export const PLAN_BASE_PRICES: Record<Exclude<PlanTier, 'free'>, number> = {
-    starter: 19,
-    pro: 49,
-    plus: 79,
+    starter: centsToDollars(getPlan(widgetsBillingCatalog, 'starter')?.prices.MONTH?.amountCents ?? 0),
+    pro: centsToDollars(getPlan(widgetsBillingCatalog, 'pro')?.prices.MONTH?.amountCents ?? 0),
+    plus: centsToDollars(getPlan(widgetsBillingCatalog, 'plus')?.prices.MONTH?.amountCents ?? 0),
 };
 
 export const CHANNEL_ADDON_RATE = 0.5;
 
 export function getChannelAddonPrice(tier: PlanTier): number {
     if (tier === 'free') return 0;
-    return PLAN_BASE_PRICES[tier] * CHANNEL_ADDON_RATE;
+    const plan = getPlan(widgetsBillingCatalog, tier);
+    return plan ? centsToDollars(getChannelAddonPriceCents(plan, 'MONTH')) : 0;
 }
 
 /** Unknown or missing tiers default to free so callers fail closed. */
@@ -47,10 +38,17 @@ export function getPlanFeatures(tier: string): PlanFeatures {
 
 export function canPerformAction(
     tier: string,
-    action: 'merchantTemplates' | 'placementHistory',
+    action: 'placementHistory' | 'premiumTemplates' | 'pageTemplates',
 ): boolean {
-    const features = getPlanFeatures(tier);
-    return features[action] ?? false;
+    return canUseFeature(widgetsBillingCatalog, tier, action);
+}
+
+/**
+ * Returns the maximum number of concurrently enabled templates for a tier.
+ * Returns null for unlimited (Plus). Free-tier stores failing closed return 2.
+ */
+export function getMaxEnabledTemplates(tier: string): number | null {
+    return getPlanFeatures(tier).maxEnabledTemplates;
 }
 
 /**
@@ -58,9 +56,8 @@ export function canPerformAction(
  * normalized tier names.
  */
 export function mapPlanIdToTier(planId: string): PlanTier {
-    const map: Record<string, PlanTier> = {};
-    if (process.env.BC_PLAN_ID_STARTER) map[process.env.BC_PLAN_ID_STARTER] = 'starter';
-    if (process.env.BC_PLAN_ID_PRO)     map[process.env.BC_PLAN_ID_PRO]     = 'pro';
-    if (process.env.BC_PLAN_ID_PLUS)    map[process.env.BC_PLAN_ID_PLUS]    = 'plus';
-    return map[planId] ?? 'free';
+    if (planId && process.env.BC_PLAN_ID_STARTER === planId) return 'starter';
+    if (planId && process.env.BC_PLAN_ID_PRO === planId) return 'pro';
+    if (planId && process.env.BC_PLAN_ID_PLUS === planId) return 'plus';
+    return mapProductLevelToPlanTier(planId);
 }

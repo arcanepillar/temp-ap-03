@@ -1,7 +1,8 @@
 import prisma from '@/lib/prisma';
 import { bigcommerceClient } from '@/lib/auth';
-import { createHttpError } from '@/lib/http';
+import { createHttpError } from '@/lib/http-core';
 import { buildBcTemplatePayload } from '@/lib/services/admin-templates';
+import { getMaxEnabledTemplates } from '@/lib/services/plan-enforcer';
 import type { ChannelTemplate, StoreWidgetTemplate } from '@/lib/generated/prisma/client';
 
 interface UpdateStoreTemplateOptions {
@@ -76,15 +77,41 @@ export async function listTemplatesForChannel(storeHash: string, channelId: numb
  * Enables a template for a channel. On first enable for the store, provisions the
  * widget template in the merchant's BC store via the Widgets API and stores the UUID.
  * Subsequent channel enables reuse the existing bcTemplateUuid.
+ *
+ * Enforces two plan gates before provisioning:
+ * 1. Premium gate — templates with minTier="pro" require Pro+ plan.
+ * 2. Enable limit — stores cannot exceed maxEnabledTemplates for their tier.
  */
 export async function enableTemplate(
     storeHash: string,
     channelId: number,
     widgetTemplateId: number,
     accessToken: string,
+    planTier: string,
 ): Promise<ChannelTemplate> {
     const template = await prisma.widgetTemplate.findUnique({ where: { id: widgetTemplateId } });
     if (!template) throw createHttpError(404, 'Widget template not found.');
+
+    // Premium gate: templates marked minTier="pro" require Pro or Plus.
+    if ((TIER_RANK[template.minTier] ?? 0) > (TIER_RANK[planTier] ?? 0)) {
+        throw createHttpError(403, 'This template requires a Pro plan or higher.');
+    }
+
+    // Enable limit: count enabled templates across all channels for this store and
+    // compare against the plan ceiling. Counts store-wide (not per-channel) so
+    // merchants can't bypass the limit by spreading enables across channels.
+    const maxEnabled = getMaxEnabledTemplates(planTier);
+    if (maxEnabled !== null) {
+        const enabledCount = await prisma.channelTemplate.count({
+            where: { storeHash, enabled: true, widgetTemplateId: { not: widgetTemplateId } },
+        });
+        if (enabledCount >= maxEnabled) {
+            throw createHttpError(
+                403,
+                `Your plan allows a maximum of ${maxEnabled} enabled templates. Disable one to enable another, or upgrade your plan.`,
+            );
+        }
+    }
 
     // Provision the BC template for this store if not already done.
     await ensureStoreWidgetTemplate(

@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { TemplateCodePanel } from '@/app/components/shared/template-code-panel';
+import { TemplateCodePanel } from '@/src/client/components/shared/template-code-panel';
 import type {
     TemplateEditorDiagnostics,
     TemplateValidationReport,
@@ -32,7 +32,7 @@ vi.mock('sonner', () => ({
     },
 }));
 
-vi.mock('@/app/components/shared/code-editor', async () => {
+vi.mock('@arcane/template-builder/code-editor', async () => {
     const ReactModule = await import('react');
 
     const MockCodeEditor = ReactModule.forwardRef(function MockCodeEditor(props: MockCodeEditorProps, ref) {

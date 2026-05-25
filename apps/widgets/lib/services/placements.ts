@@ -1,7 +1,7 @@
 import prisma from '@/lib/prisma';
 import { Prisma } from '@/lib/generated/prisma/client';
 import { bigcommerceClient } from '@/lib/auth';
-import { createHttpError } from '@/lib/http';
+import { createHttpError } from '@/lib/http-core';
 import type { WidgetPlacement } from '@/lib/generated/prisma/client';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -77,6 +77,13 @@ export async function listPlacements(
             ...(pageTemplate ? { pageTemplate } : {}),
         },
         orderBy: [{ pageTemplate: 'asc' }, { regionName: 'asc' }, { sortOrder: 'asc' }],
+    });
+}
+
+export async function listAllPlacements(storeHash: string): Promise<WidgetPlacement[]> {
+    return prisma.widgetPlacement.findMany({
+        where: { storeHash },
+        orderBy: [{ channelId: 'asc' }, { pageTemplate: 'asc' }, { regionName: 'asc' }, { sortOrder: 'asc' }],
     });
 }
 

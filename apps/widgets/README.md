@@ -1,253 +1,121 @@
-# BigCommerce Page Duplicator
+# BigCommerce Widget Templates
 
-A BigCommerce embedded app that lets merchants copy widget layouts between pages, templates, and channels.
-
----
-
-## Plans
-
-| Plan        | Price   | Duplications | Channels | Selective Copy | History |
-|-------------|---------|--------------|----------|----------------|---------|
-| **Free**    | $0      | 5 total      | 1        | —              | —       |
-| **Starter** | $19/mo  | Unlimited    | 1 + add-ons | —           | ✓       |
-| **Pro**     | $49/mo  | Unlimited    | 1 + add-ons | ✓ + drag-drop | ✓    |
-
-Additional channels: **50% of the base plan rate per extra channel** (Starter +$9.50/mo, Pro +$24.50/mo).
-
----
+Embedded BigCommerce admin app for curated widget templates. Merchants browse templates, enable
+them per channel, place them into Page Builder regions, and Plus-tier merchants can author custom
+templates. Admin routes manage template definitions, schema builder data, and store deployment
+versions.
 
 ## Stack
 
-- **Next.js 16** (App Router) · **React 19** · **TypeScript**
-- **Prisma 7** + PostgreSQL (Railway)
-- **Tailwind CSS v4** + shadcn/radix-nova
-- **SWR** for client data fetching
-- **@dnd-kit** for drag-and-drop (Pro plan)
-- **BigCommerce Unified Billing** for subscriptions
-
----
-
-## Prerequisites
-
-- Node.js 20+
-- PostgreSQL database (Railway, Supabase, Neon, etc.)
-- A BigCommerce Developer Portal account
-- A BigCommerce sandbox store for testing
-
----
+- Hono server, Vite React SPA, React 19, TypeScript
+- Prisma 7 with app-specific PostgreSQL on Railway
+- Tailwind CSS v4 with shared `@arcane/ui` primitives
+- SWR for client data fetching
+- BigCommerce Widgets API and Content API through authenticated server routes
+- BigCommerce Unified Billing for Starter, Pro, and Plus plans
 
 ## Setup
 
-### 1. Clone and install
+Install from the monorepo root:
 
 ```bash
-git clone <repo-url>
-cd page-duplicate
-npm install
+pnpm install
 ```
 
-### 2. Configure environment variables
+Required environment variables:
 
-```bash
-cp .env.example .env.local
-```
-
-Fill in `.env.local`:
-
-| Variable | Where to find it |
+| Variable | Purpose |
 |---|---|
-| `CLIENT_ID` | BC Developer Portal → My Apps → your app → Client ID |
-| `CLIENT_SECRET` | BC Developer Portal → My Apps → your app → Client Secret |
-| `AUTH_CALLBACK` | Your public URL + `/api/auth` (use ngrok for local dev) |
-| `JWT_KEY` | Any 32+ character random string |
-| `TOKEN_ENCRYPTION_KEY` | 32-byte base64 string: `openssl rand -base64 32` |
-| `DATABASE_URL` | PostgreSQL connection string |
-| `BC_PLAN_ID_STARTER` | BC Developer Portal → app → Billing → Starter plan ID |
-| `BC_PLAN_ID_PRO` | BC Developer Portal → app → Billing → Pro plan ID |
-| `BC_PLAN_ID_PLUS` | BC Developer Portal → app → Billing → Plus plan ID |
-| `BC_APPLICATION_ID` | BC Developer Portal → app → App ID used by Unified Billing |
-| `BC_PARTNER_ACCOUNT_UUID` | BigCommerce partner account UUID for the Account GraphQL API |
-| `BC_ACCOUNT_API_TOKEN` | Account-level API token used for Unified Billing GraphQL calls |
-| `BC_UNIFIED_BILLING_API_URL` | Optional local override for billing test doubles |
+| `CLIENT_ID` | BigCommerce app client ID |
+| `CLIENT_SECRET` | BigCommerce app client secret and signed-payload verifier |
+| `AUTH_CALLBACK` | Full install callback URL, ending in `/api/auth` |
+| `JWT_KEY` | 32+ character random secret for app session cookies |
+| `TOKEN_ENCRYPTION_KEY` | 32-byte base64 AES key for encrypted store tokens |
+| `DATABASE_URL` | App PostgreSQL connection string |
 
-### 3. Set up the database
+Billing variables are required for paid plan flows:
+
+`BC_PLAN_ID_STARTER`, `BC_PLAN_ID_PRO`, `BC_PLAN_ID_PLUS`, `BC_APPLICATION_ID`,
+`BC_PARTNER_ACCOUNT_UUID`, `BC_ACCOUNT_API_TOKEN`, and optionally `BC_UNIFIED_BILLING_API_URL`
+for the local billing test server.
+
+Optional operational variables:
+
+- `API_URL`, `LOGIN_URL` — BigCommerce API/login overrides for testing
+- `BIGCOMMERCE_FRAME_ANCESTORS` — CSP frame ancestors
+- `ENFORCE_EMBED_CHECK=true` — require embedded iframe launch checks in the Hono HTML gate
+- `ADMIN_STORE_HASH` — required for `/admin` and `/api/admin/**`
+
+## Commands
+
+Run from `apps/widgets`:
 
 ```bash
-npx prisma migrate dev
-npx prisma generate
+pnpm dev
+pnpm lint
+pnpm test
+pnpm test:coverage
+pnpm typecheck
+pnpm exec prisma generate
+pnpm build        # prisma generate + prisma migrate deploy + Vite client/server build
+pnpm build:hono   # Vite client/server build without DB migration deploy
+pnpm smoke:hono
 ```
 
-### 4. Create the BigCommerce app
+`pnpm build` is side-effectful because it runs `prisma migrate deploy`; use lint, tests, and
+typecheck for normal validation.
 
-In the [BC Developer Portal](https://devtools.bigcommerce.com):
+Root shortcuts:
 
-1. **My Apps → Create App**
-2. Set **Auth Callback URL**: `https://your-domain.com/api/auth`
-3. Set **Load Callback URL**: `https://your-domain.com/api/load`
-4. Set **Uninstall Callback URL**: `https://your-domain.com/api/uninstall`
-5. Set **Remove User Callback URL**: `https://your-domain.com/api/removeUser`
+```bash
+pnpm dev:widgets
+pnpm build:widgets
+```
 
-**Required OAuth scopes:**
+## BigCommerce App Setup
 
-| Scope | Required for |
+Configure these callback URLs in the BigCommerce Developer Portal:
+
+| Callback | Path |
 |---|---|
-| `store_v2_content` | Page duplication (all plans) |
-| `store_v2_products_read_only` | Category / Product / Brand / Blog template types |
+| Auth callback | `/api/auth` |
+| Load callback | `/api/load` |
+| Uninstall callback | `/api/uninstall` |
+| Remove user callback | `/api/removeUser` |
+| Billing webhook | `/api/billing/webhook` |
 
-### 5. Local development
+Required OAuth scopes:
 
-```bash
-# Expose local server via ngrok (required for BC iframe auth)
-ngrok http 3000
-
-# Start the dev server
-npm run dev
-```
-
-Set `AUTH_CALLBACK` in `.env.local` to your ngrok URL + `/api/auth`, and update the BC Dev Portal callbacks to match.
-
-Install the app on your sandbox store via the Dev Portal → **Install** button.
-
----
-
-## Deployment
-
-### Railway (recommended)
-
-```bash
-railway login
-railway init
-railway add postgresql
-railway up
-```
-
-Set all environment variables in the Railway dashboard. Railway auto-runs Prisma migrations on deploy if you add this to `package.json`:
-
-```json
-"scripts": {
-  "postinstall": "prisma generate",
-  "build": "prisma migrate deploy && next build"
-}
-```
-
-### Vercel
-
-1. Connect your GitHub repo to Vercel
-2. Add all env vars in Project → Settings → Environment Variables
-3. Add a `vercel.json` with the Prisma generate step if needed
-
-The app must be deployed to a public HTTPS URL before installing on a real BigCommerce store.
-
----
-
-## Billing Setup (BigCommerce Unified Billing)
-
-1. In the Dev Portal, go to your app → **Billing**
-2. Create two plans: **Starter** ($19/mo) and **Pro** ($49/mo)
-3. Copy the plan IDs into `BC_PLAN_ID_STARTER` and `BC_PLAN_ID_PRO` env vars
-4. Set the billing webhook URL to `https://your-domain.com/api/billing/webhook`
-5. BC will send signed JWT webhooks on subscription create/update/cancel events
-
-The app verifies webhook signatures using the same `CLIENT_SECRET` as the OAuth flow.
-
----
+| Scope | Used for |
+|---|---|
+| `store_v2_content` | Widget templates, placements, pages, and regions |
+| `store_v2_products_read_only` | Product/category/brand/blog entity selectors |
 
 ## Project Structure
 
-```
-app/
-  api/
-    auth/           OAuth install callback
-    load/           BC load (every app open)
-    bc/
-      channels/     GET /api/bc/channels
-      entities/     GET /api/bc/entities?type=page|category|product|brand|blog
-      pages/        GET+POST /api/bc/pages
-      page-snapshot/  GET /api/bc/page-snapshot
-      widget-preview/ POST /api/bc/widget-preview
-      duplicate/    POST /api/bc/duplicate  ← core duplication endpoint
-    billing/
-      webhook/      BC Unified Billing events
-      status/       Current billing status + pricing
-      upgrade/      Redirect to upgrade page
-    plan/           GET /api/plan — plan info + usage
-    history/        GET /api/history — duplication log (Starter+)
-  components/
-    page-duplicator/  All UI components
-lib/
-  services/
-    bigcommerce-content.ts  BC Content + Catalog API calls
-    duplication.ts          Core copy/merge logic
-    plan-enforcer.ts        Plan limits + pricing
-hooks/                SWR data-fetching hooks
-types/                TypeScript types
-prisma/               Schema + migrations
+```txt
+src/client/features/widgets/       Merchant template browser and custom template editor
+src/client/features/placements/    Placement creation, copy, delete, and reorder flows
+src/client/admin/                    Admin template UI, guarded by ADMIN_STORE_HASH
+src/server/routes/            BigCommerce, billing, admin, placement, and template API routes
+src/client/components/shared/        App-specific channel selector, plan badge, plan gate
+components/ui/                Re-export wrappers around shared @arcane/ui primitives
+context/                      Session and shared app shell context wrappers
+hooks/                        SWR hooks for plan, billing, channels, templates, placements
+lib/services/                 Widget, placement, billing, and BigCommerce service logic
+prisma/                       App-specific schema and migrations
+types/                        App API and UI contracts
 ```
 
----
+## Architecture Notes
 
-## Development Notes
-
-- **Middleware** is in `proxy.ts` (Next.js 16 convention — not `middleware.ts`)
-- **Session** via `getSession(request: NextRequest)` in `lib/auth.ts`
-- Access tokens stored AES-256-GCM encrypted in the database
-- Client components must not hold `accessToken` in state
-- The app only renders inside a BigCommerce admin iframe; direct browser access redirects to `/launch-required`
-
----
-
-## Next Steps (Go Live)
-
-The codebase is feature-complete. These are the remaining operational steps to ship to real merchants.
-
-### 1. BC Developer Portal — create the app record
-
-1. Go to [devtools.bigcommerce.com](https://devtools.bigcommerce.com) → **My Apps → Create App**
-2. Fill in all four callback URLs pointing at your deployed domain
-3. Under **OAuth scopes**, request `store_v2_content` (required) and `store_v2_products_read_only` (required for category/product/brand/blog templates)
-4. Save — you'll get a `CLIENT_ID` and `CLIENT_SECRET`; add both to your env vars
-
-### 2. BC Unified Billing — set up plans
-
-1. In the Dev Portal, go to your app → **Billing**
-2. Create a **Starter** plan at $19/mo and a **Pro** plan at $49/mo
-3. Optionally create a **Plus** plan at $79/mo if you want the multi-page tier enabled
-4. For each paid plan, configure trial period and channel add-on options (50% of base rate per extra channel)
-5. Copy the plan IDs into `BC_PLAN_ID_STARTER`, `BC_PLAN_ID_PRO`, and `BC_PLAN_ID_PLUS` as needed
-6. Set `BC_APPLICATION_ID`, `BC_PARTNER_ACCOUNT_UUID`, and `BC_ACCOUNT_API_TOKEN` for the Unified Billing Account GraphQL API
-7. Set the billing webhook endpoint to `https://your-domain.com/api/billing/webhook`
-
-### 3. Deploy to production
-
-```bash
-# Railway (recommended)
-railway login && railway init && railway add postgresql && railway up
-
-# Then set all env vars in the Railway dashboard
-```
-
-Prisma migrations run automatically during `npm run build` (`prisma migrate deploy`). Verify the deploy log shows `All migrations have been successfully applied`.
-
-### 4. Sandbox smoke test
-
-Install the app on a BigCommerce sandbox store via the Dev Portal → **Install** button, then verify:
-
-- [ ] OAuth install completes and redirects to the app
-- [ ] Source panel loads templates and pages
-- [ ] Category / product / brand selectors work (requires `store_v2_products_read_only` scope)
-- [ ] **Copy All** duplicates content to an existing page
-- [ ] **Copy All** creates a new page correctly
-- [ ] Merge strategy (overwrite vs merge) works as expected
-- [ ] Free plan counter decrements after each duplication
-- [ ] Upgrading to Starter/Pro via the Billing drawer updates the plan badge
-- [ ] History drawer shows duplication log (Starter+)
-- [ ] Pro plan: drag-and-drop widgets between regions, **Copy Selected** works
-- [ ] Multi-channel: channel selector appears for stores with multiple channels; non-default channels require add-on
-- [ ] Uninstall revokes store access without resetting the free-plan duplicate counter on reinstall
-
-### 5. App Marketplace submission
-
-1. In the Dev Portal → your app → **Listing**, fill in name, description, screenshots, and pricing
-2. Submit for review — BC typically takes 1–2 weeks
-3. While under review, keep the sandbox install active for BC's QA team
-4. After approval, verify the live listing's billing setup still points to your deployed webhook endpoint
+- `lib/auth.ts`, `lib/security.ts`, `lib/encryption.ts`, and common UI primitives are
+  compatibility wrappers around shared workspace packages.
+- BigCommerce access tokens stay server-side and are encrypted before persistence.
+- Storefront runtime should not depend on Arcane & Pillar infrastructure; templates and placements
+  are pushed into BigCommerce during merchant/admin workflows.
+- Use the Hono HTML gate for embedded entry checks. API routes must still call
+  `getSessionFromRequest(request)` or `getAdminSessionFromRequest(request)` and enforce
+  authorization server-side.
+- App-specific Prisma data stays in this app DB. Cross-app platform context remains future
+  Platform API work.

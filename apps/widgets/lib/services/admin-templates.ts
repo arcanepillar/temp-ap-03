@@ -58,8 +58,9 @@ export function buildBcTemplatePayload(t: {
 
 // ── Widget Templates ──────────────────────────────────────────────────────────
 
-export async function listWidgetTemplates(): Promise<WidgetTemplate[]> {
+export async function listWidgetTemplates(): Promise<(WidgetTemplate & { configs: WidgetConfig[] })[]> {
     return prisma.widgetTemplate.findMany({
+        include: { configs: true },
         orderBy: { createdAt: 'desc' },
     });
 }

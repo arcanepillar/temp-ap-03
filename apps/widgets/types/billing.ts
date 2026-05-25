@@ -24,19 +24,25 @@ export interface BillingQuote {
     basePrice: number;
     channelIds: number[];
     currencyCode: 'USD';
-    interval: Extract<BillingInterval, 'MONTH'>;
+    interval: BillingInterval;
     monthlyTotal: number;
+    providerProductLevel?: string;
     tier: Exclude<PlanTier, 'free'>;
+    trialDays?: number;
 }
 
 export interface CheckoutRequestBody {
     channelIds: number[];
-    tier: Exclude<PlanTier, 'free'>;
+    interval?: BillingInterval;
+    planKey?: Exclude<PlanTier, 'free'>;
+    tier?: Exclude<PlanTier, 'free'>;
 }
 
 export interface ScheduleChangeRequestBody {
     channelIds: number[];
-    tier: PlanTier;
+    interval?: BillingInterval;
+    planKey?: PlanTier;
+    tier?: PlanTier;
 }
 
 export interface BillingCheckoutItemInput {

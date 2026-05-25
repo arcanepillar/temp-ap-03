@@ -22,11 +22,23 @@ describe('PLAN_LIMITS', () => {
         expect(PLAN_LIMITS.plus.maxChannels).toBeNull();
     });
 
-    it('only plus has merchant templates', () => {
-        expect(PLAN_LIMITS.free.merchantTemplates).toBe(false);
-        expect(PLAN_LIMITS.starter.merchantTemplates).toBe(false);
-        expect(PLAN_LIMITS.pro.merchantTemplates).toBe(false);
-        expect(PLAN_LIMITS.plus.merchantTemplates).toBe(true);
+    it('pro and plus have premium templates and page templates; free and starter do not', () => {
+        expect(PLAN_LIMITS.free.premiumTemplates).toBe(false);
+        expect(PLAN_LIMITS.starter.premiumTemplates).toBe(false);
+        expect(PLAN_LIMITS.pro.premiumTemplates).toBe(true);
+        expect(PLAN_LIMITS.plus.premiumTemplates).toBe(true);
+
+        expect(PLAN_LIMITS.free.pageTemplates).toBe(false);
+        expect(PLAN_LIMITS.starter.pageTemplates).toBe(false);
+        expect(PLAN_LIMITS.pro.pageTemplates).toBe(true);
+        expect(PLAN_LIMITS.plus.pageTemplates).toBe(true);
+    });
+
+    it('maxEnabledTemplates reflects per-tier caps', () => {
+        expect(PLAN_LIMITS.free.maxEnabledTemplates).toBe(2);
+        expect(PLAN_LIMITS.starter.maxEnabledTemplates).toBe(10);
+        expect(PLAN_LIMITS.pro.maxEnabledTemplates).toBe(30);
+        expect(PLAN_LIMITS.plus.maxEnabledTemplates).toBeNull();
     });
 
     it('starter and above have placement history', () => {
@@ -63,22 +75,26 @@ describe('getPlanFeatures', () => {
 
 describe('canPerformAction', () => {
     it('free plan cannot perform any gated actions', () => {
-        expect(canPerformAction('free', 'merchantTemplates')).toBe(false);
+        expect(canPerformAction('free', 'premiumTemplates')).toBe(false);
+        expect(canPerformAction('free', 'pageTemplates')).toBe(false);
         expect(canPerformAction('free', 'placementHistory')).toBe(false);
     });
 
-    it('starter plan can access placement history but not merchant templates', () => {
+    it('starter plan can access placement history but not premium/page templates', () => {
         expect(canPerformAction('starter', 'placementHistory')).toBe(true);
-        expect(canPerformAction('starter', 'merchantTemplates')).toBe(false);
+        expect(canPerformAction('starter', 'premiumTemplates')).toBe(false);
+        expect(canPerformAction('starter', 'pageTemplates')).toBe(false);
     });
 
-    it('pro plan can access placement history but not merchant templates', () => {
+    it('pro plan can access all actions', () => {
         expect(canPerformAction('pro', 'placementHistory')).toBe(true);
-        expect(canPerformAction('pro', 'merchantTemplates')).toBe(false);
+        expect(canPerformAction('pro', 'premiumTemplates')).toBe(true);
+        expect(canPerformAction('pro', 'pageTemplates')).toBe(true);
     });
 
     it('plus plan can perform all actions', () => {
-        expect(canPerformAction('plus', 'merchantTemplates')).toBe(true);
+        expect(canPerformAction('plus', 'premiumTemplates')).toBe(true);
+        expect(canPerformAction('plus', 'pageTemplates')).toBe(true);
         expect(canPerformAction('plus', 'placementHistory')).toBe(true);
     });
 

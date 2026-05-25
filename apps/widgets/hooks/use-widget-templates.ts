@@ -51,10 +51,12 @@ export type TemplateWithState = {
 };
 
 export function useWidgetTemplates() {
-    const { channelId } = useAppShell();
+    const { channelId, channelReady } = useAppShell();
 
+    // Suspend until the channel is confirmed — avoids a request to channel 1
+    // when the merchant's plan covers a different channel.
     return useSWR<TemplateWithState[]>(
-        `/api/widget-templates?channel_id=${channelId}`,
+        channelReady ? `/api/widget-templates?channel_id=${channelId}` : null,
         fetcher,
     );
 }

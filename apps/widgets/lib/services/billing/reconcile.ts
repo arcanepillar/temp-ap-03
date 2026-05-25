@@ -4,11 +4,22 @@ import {
     getPendingBillingChangeForStore,
     updatePlanBillingState,
 } from '@/lib/db';
+import {
+    dollarsToCents,
+    getPlan,
+    getPlanEntitlements,
+    resolveBillingProductLevel,
+} from '@arcane/billing';
 import type { BillingStatus, BillingSubscription, PlanTier } from '@/types';
 import {
-    mapBillingProductLevelToTier,
     mapSubscriptionStatus,
 } from './subscription';
+import { sendBillingLifecycleNotification } from './notifications';
+import { enqueuePlatformSyncEvent, schedulePlatformSyncFlush } from '@/lib/platform-sync';
+import {
+    WIDGETS_CATALOG_VERSION,
+    widgetsBillingCatalog,
+} from '@/lib/billing/catalog';
 
 export {
     mapBillingProductLevelToTier,
@@ -25,11 +36,82 @@ export interface WebhookBillingState {
     trialEndsAt?: Date | null;
 }
 
+const APP_SLUG = 'widgets';
+const APP_NAME = 'Widgets';
+
 const normalizeChannelCount = (channelCount: number | null | undefined) =>
     Math.max(1, Number.isFinite(channelCount) ? Number(channelCount) : 1);
 
 const clipActivatedChannels = (channelIds: number[], channelCount: number) =>
     channelIds.slice(0, Math.max(0, channelCount));
+
+const toSnapshotEntitlements = (tier: string): Record<string, boolean | null | number | string> =>
+    Object.fromEntries(
+        Object.entries(getPlanEntitlements(widgetsBillingCatalog, tier))
+            .map(([key, value]) => [
+                key,
+                typeof value === 'number' && !Number.isFinite(value) ? null : value as boolean | number | string,
+            ]),
+    );
+
+const getPlanPriceCents = (tier: string, subscription?: BillingSubscription | null) => {
+    if (subscription?.pricePerInterval?.value !== undefined) {
+        return dollarsToCents(subscription.pricePerInterval.value);
+    }
+
+    return getPlan(widgetsBillingCatalog, tier)?.prices.MONTH?.amountCents ?? 0;
+};
+
+const getProviderProductLevel = (tier: string, subscription?: BillingSubscription | null) =>
+    subscription?.productLevel
+    || getPlan(widgetsBillingCatalog, tier)?.providerProductLevel
+    || tier;
+
+async function enqueueSubscriptionSnapshot(
+    storeHash: string,
+    plan: {
+        activatedChannelIds?: number[];
+        billingInterval?: string | null;
+        billingStatus: string;
+        catalogVersion?: string | null;
+        currencyCode?: string | null;
+        currentPeriodEnd?: Date | null;
+        entitlementsJson?: unknown;
+        priceCents?: number | null;
+        providerProductLevel?: string | null;
+        reconciliationStatus?: string | null;
+        selectedChannelIds?: number[];
+        subscriptionId?: string | null;
+        tier: string;
+        trialEndsAt?: Date | null;
+    },
+) {
+    if (!process.env.PLATFORM_API_URL || !process.env.PLATFORM_API_TOKEN) {
+        return;
+    }
+
+    await enqueuePlatformSyncEvent('subscription', {
+        appName: APP_NAME,
+        appSlug: APP_SLUG,
+        billingInterval: plan.billingInterval ?? undefined,
+        catalogVersion: plan.catalogVersion ?? WIDGETS_CATALOG_VERSION,
+        currentPeriodEnd: plan.currentPeriodEnd?.toISOString(),
+        currencyCode: plan.currencyCode ?? 'USD',
+        entitlements: plan.entitlementsJson ?? toSnapshotEntitlements(plan.tier),
+        externalId: plan.subscriptionId ?? undefined,
+        planId: plan.tier,
+        planKey: plan.tier,
+        priceCents: plan.priceCents ?? 0,
+        productLevel: plan.providerProductLevel ?? plan.tier,
+        reconciliationStatus: plan.reconciliationStatus ?? 'ok',
+        selectedChannelIds: plan.selectedChannelIds ?? plan.activatedChannelIds ?? [],
+        source: 'bigcommerce-unified-billing',
+        status: plan.billingStatus,
+        storeHash,
+        trialEndsAt: plan.trialEndsAt?.toISOString(),
+    });
+    schedulePlatformSyncFlush();
+}
 
 export async function syncPlanFromSubscription(
     storeHash: string,
@@ -46,33 +128,52 @@ export async function syncPlanFromSubscription(
     // Unified Billing is the source of truth for paid entitlement. Anything that is not
     // currently ACTIVE gets collapsed back to the local free-plan shape.
     if (!subscription || !hasPaidAccess) {
-        return updatePlanBillingState(storeHash, {
+        const updated = await updatePlanBillingState(storeHash, {
             activatedChannelIds: [],
+            billingInterval: subscription?.billingInterval ?? null,
             billingStatus: subscription ? mapSubscriptionStatus(subscription.status) : 'cancelled',
             cancelScheduledAt: options?.cancelScheduledAt ?? null,
+            catalogVersion: WIDGETS_CATALOG_VERSION,
             channelCount: 1,
+            currencyCode: subscription?.pricePerInterval.currencyCode ?? 'USD',
             currentPeriodEnd: subscription?.currentPeriodEnd ? new Date(subscription.currentPeriodEnd) : null,
+            entitlementsJson: toSnapshotEntitlements('free'),
+            priceCents: 0,
+            providerProductLevel: subscription?.productLevel || 'free',
+            reconciliationStatus: 'ok',
             subscriptionId: subscription?.id ?? null,
             tier: 'free',
         });
+        await enqueueSubscriptionSnapshot(storeHash, updated);
+        return updated;
     }
 
-    const tier = mapBillingProductLevelToTier(subscription.productLevel);
+    const resolution = resolveBillingProductLevel(widgetsBillingCatalog, subscription.productLevel);
+    const tier = resolution.planKey;
     const activatedChannelIds = options?.activatedChannelIds
         ?? existingPlan.activatedChannelIds;
     const channelCount = tier === 'free'
         ? 1
         : Math.max(1, activatedChannelIds.length || existingPlan.channelCount || 1);
 
-    return updatePlanBillingState(storeHash, {
+    const updated = await updatePlanBillingState(storeHash, {
         activatedChannelIds: tier === 'free' ? [] : activatedChannelIds,
+        billingInterval: subscription.billingInterval,
         billingStatus: mapSubscriptionStatus(subscription.status),
         cancelScheduledAt: options?.cancelScheduledAt ?? null,
+        catalogVersion: WIDGETS_CATALOG_VERSION,
         channelCount,
+        currencyCode: subscription.pricePerInterval.currencyCode,
         currentPeriodEnd: subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd) : null,
+        entitlementsJson: toSnapshotEntitlements(tier),
+        priceCents: getPlanPriceCents(tier, subscription),
+        providerProductLevel: getProviderProductLevel(tier, subscription),
+        reconciliationStatus: resolution.reconciliationStatus,
         subscriptionId: subscription.id,
         tier,
     });
+    await enqueueSubscriptionSnapshot(storeHash, updated);
+    return updated;
 }
 
 export async function syncPlanFromWebhookPayload(
@@ -88,15 +189,26 @@ export async function syncPlanFromWebhookPayload(
     const currentPeriodEnd = payload.currentPeriodEnd ?? null;
     const trialEndsAt = payload.trialEndsAt ?? null;
 
+    // Snapshot pre-update state for transition detection
+    const priorStatus = existingPlan.billingStatus ?? null;
+    const priorTier = existingPlan.tier;
+
     // Cancellation webhooks and missing subscription ids both mean the store no longer has
     // a paid subscription to reconcile against, so clear paid-only local state in one place.
     if (!payload.subscriptionId || billingStatus === 'cancelled') {
         const updated = await updatePlanBillingState(storeHash, {
             activatedChannelIds: [],
+            billingInterval: existingPlan.billingInterval,
             billingStatus,
             cancelScheduledAt: null,
+            catalogVersion: WIDGETS_CATALOG_VERSION,
             channelCount: 1,
+            currencyCode: existingPlan.currencyCode ?? 'USD',
             currentPeriodEnd,
+            entitlementsJson: toSnapshotEntitlements('free'),
+            priceCents: 0,
+            providerProductLevel: 'free',
+            reconciliationStatus: 'ok',
             subscriptionId: payload.subscriptionId,
             tier: 'free',
             trialEndsAt,
@@ -105,6 +217,18 @@ export async function syncPlanFromWebhookPayload(
         if (pendingChange) {
             await completeBillingChange(pendingChange.id);
         }
+
+        await enqueueSubscriptionSnapshot(storeHash, updated);
+
+        sendBillingLifecycleNotification({
+            storeHash,
+            oldStatus: priorStatus,
+            newStatus: billingStatus,
+            oldTier: priorTier,
+            newTier: 'free',
+            trialEndsAt,
+            currentPeriodEnd,
+        }).catch(() => { /* fire-and-forget */ });
 
         return updated;
     }
@@ -135,10 +259,17 @@ export async function syncPlanFromWebhookPayload(
 
     const updated = await updatePlanBillingState(storeHash, {
         activatedChannelIds,
+        billingInterval: existingPlan.billingInterval,
         billingStatus,
         cancelScheduledAt: matchedPendingCheckout ? null : existingPlan.cancelScheduledAt,
+        catalogVersion: WIDGETS_CATALOG_VERSION,
         channelCount: effectiveChannelCount,
+        currencyCode: existingPlan.currencyCode ?? 'USD',
         currentPeriodEnd,
+        entitlementsJson: toSnapshotEntitlements(payload.tier),
+        priceCents: existingPlan.priceCents ?? getPlanPriceCents(payload.tier),
+        providerProductLevel: getProviderProductLevel(payload.tier),
+        reconciliationStatus: 'ok',
         subscriptionId: payload.subscriptionId,
         tier: payload.tier,
         trialEndsAt,
@@ -147,6 +278,18 @@ export async function syncPlanFromWebhookPayload(
     if (matchedPendingCheckout && pendingChange) {
         await completeBillingChange(pendingChange.id);
     }
+
+    await enqueueSubscriptionSnapshot(storeHash, updated);
+
+    sendBillingLifecycleNotification({
+        storeHash,
+        oldStatus: priorStatus,
+        newStatus: billingStatus,
+        oldTier: priorTier,
+        newTier: payload.tier,
+        trialEndsAt,
+        currentPeriodEnd,
+    }).catch(() => { /* fire-and-forget */ });
 
     return updated;
 }

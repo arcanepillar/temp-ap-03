@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { bigcommerceClient } from '@/lib/auth';
-import { createHttpError } from '@/lib/http';
+import { createHttpError } from '@/lib/http-core';
 import type { MerchantWidgetTemplate } from '@/lib/generated/prisma/client';
 
 export interface CreateMerchantTemplateInput {

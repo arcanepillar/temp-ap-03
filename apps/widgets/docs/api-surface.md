@@ -2,7 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-04-23`
+- Last reviewed: `2026-05-24`
+- Canonical sources: `src/server/routes/**`
 
 ## Auth Routes
 
@@ -41,33 +42,55 @@
 
 | Method | Path | Responsibility |
 |--------|------|----------------|
-| GET | `/api/widget-templates` | List admin templates with per-store enable/channel state |
-| POST | `/api/channels/[channelId]/templates/[id]/enable` | Enable for channel (lazy BC provision; reuse existing UUID if present) |
+| GET | `/api/widget-templates` | List admin templates with per-store enable/channel state and `minTier` |
+| POST | `/api/channels/[channelId]/templates/[id]/enable` | Enable for channel — enforces premium gate and enable-count limit |
 | POST | `/api/channels/[channelId]/templates/[id]/disable` | Disable for channel (BC deprovision if last enabled channel) |
+| POST | `/api/channels/[channelId]/templates/[id]/update` | Push latest template version to BC for this store |
+
+## Page Template Routes (merchant, Pro+)
+
+| Method | Path | Responsibility |
+|--------|------|----------------|
+| GET | `/api/page-templates` | List active page template groups with `locked` flag per store tier |
+| POST | `/api/page-templates/[id]/install` | Install group onto a new or existing BC page; auto-enables templates; returns placement IDs |
 
 ## Admin Routes (guarded by `ADMIN_STORE_HASH`)
+
+### Widget Templates
 
 | Method | Path | Responsibility |
 |--------|------|----------------|
 | GET | `/api/admin/widget-templates` | List all admin templates |
 | POST | `/api/admin/widget-templates` | Create template |
 | GET | `/api/admin/widget-templates/[id]` | Get template |
-| PATCH | `/api/admin/widget-templates/[id]` | Partial update — preserves omitted nullable fields |
+| PUT | `/api/admin/widget-templates/[id]` | Full update — validates authoring fields if changed |
 | DELETE | `/api/admin/widget-templates/[id]` | Delete template |
 | GET | `/api/admin/widget-templates/[id]/configs` | List configs for template |
 | POST | `/api/admin/widget-templates/[id]/configs` | Create config |
-| PATCH | `/api/admin/widget-templates/[id]/configs/[configId]` | Update config |
+| PUT | `/api/admin/widget-templates/[id]/configs/[configId]` | Update config |
 | DELETE | `/api/admin/widget-templates/[id]/configs/[configId]` | Delete config |
 
-## Merchant Template Routes (Plus+ only)
+### Page Template Groups
 
 | Method | Path | Responsibility |
 |--------|------|----------------|
-| GET | `/api/merchant/templates` | List merchant templates with placement counts |
-| POST | `/api/merchant/templates` | Create custom template (assemble payload → provision to BC → store UUID) |
-| GET | `/api/merchant/templates/[id]` | Fetch current BC template for editor |
-| PUT | `/api/merchant/templates/[id]` | Update via BC `PUT` with `create_new_version: true` |
-| DELETE | `/api/merchant/templates/[id]` | Best-effort BC delete + local cleanup |
+| GET | `/api/admin/page-templates` | List all page template groups with items |
+| POST | `/api/admin/page-templates` | Create group (name, slug, description, thumbnail, minTier, isActive) |
+| GET | `/api/admin/page-templates/[id]` | Get group with items |
+| PATCH | `/api/admin/page-templates/[id]` | Partial update of group metadata |
+| DELETE | `/api/admin/page-templates/[id]` | Delete group (cascades items) |
+| POST | `/api/admin/page-templates/[id]/items` | Add item (widgetConfigId, regionName, sortOrder) |
+| DELETE | `/api/admin/page-templates/[id]/items/[itemId]` | Remove item |
+
+## Deprecated / Removed Routes
+
+| Method | Path | Status |
+|--------|------|--------|
+| GET | `/api/merchant/templates` | **410 Gone** — merchant template authoring removed 2026-05-24 |
+| POST | `/api/merchant/templates` | **410 Gone** |
+| GET | `/api/merchant/templates/[id]` | **410 Gone** |
+| PUT | `/api/merchant/templates/[id]` | **410 Gone** |
+| DELETE | `/api/merchant/templates/[id]` | **410 Gone** |
 
 ## Placement Routes
 

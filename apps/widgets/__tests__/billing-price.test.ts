@@ -10,7 +10,9 @@ describe('billing price helpers', () => {
             currencyCode: 'USD',
             interval: 'MONTH',
             monthlyTotal: 28.5,
+            providerProductLevel: 'starter',
             tier: 'starter',
+            trialDays: undefined,
         });
     });
 

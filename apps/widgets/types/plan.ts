@@ -15,6 +15,11 @@ export interface PlanInfo {
 
 export interface PlanFeatures {
   maxChannels: number | null;
-  merchantTemplates: boolean;  // Plus+: upload own widget templates
+  /** Maximum number of templates a store can have enabled at once. null = unlimited. */
+  maxEnabledTemplates: number | null;
+  /** Pro+: access to templates with minTier="pro". */
+  premiumTemplates: boolean;
+  /** Pro+: one-click page template install feature. */
+  pageTemplates: boolean;
   placementHistory: boolean;   // Starter+: placement audit log
 }

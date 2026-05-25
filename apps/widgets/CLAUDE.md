@@ -5,23 +5,26 @@
 
 ## App Summary
 
-Embedded BigCommerce admin app. Admin curates widget template library; merchants browse, enable,
-and place templates into page regions. Plus-tier merchants create custom templates. Monetized
-via BC Unified Billing.
+Embedded BigCommerce admin app. Admin curates the widget template library and page template
+groups; merchants browse, enable, and place templates into page regions. Pro+ merchants can
+one-click install page template bundles onto new or existing BC pages. Monetized via BC Unified
+Billing. Merchant-authored custom templates were removed in the 2026-05-24 pricing redesign
+(see Widget Creator app for that feature).
 
 ## Repo Map
 
-- `app/(features)/widgets/` — template browser and merchant template editor
-- `app/(features)/placements/` — placement manager with drag-drop reorder
-- `app/(features)/billing/` — billing page
-- `app/admin/` — admin-only routes (guarded by `ADMIN_STORE_HASH`)
-- `app/components/shared/` — channel-selector, plan-badge, plan-gate
-- `app/components/billing/`, `app/components/admin/`, `app/components/widgets/`, `app/components/placements/`
-- `lib/auth.ts`, `lib/security.ts`, `lib/admin-auth.ts`, `proxy.ts` — auth, session, admin guard, embed gating
+- `src/client/features/widgets/` — template browser
+- `src/client/features/page-templates/` — page template browser + install modal (Pro+, to be built)
+- `src/client/features/placements/` — placement manager with drag-drop reorder
+- `src/client/admin/` — admin-only UI components and screens (guarded by `ADMIN_STORE_HASH`)
+- `src/server/` — Hono server, API routes, embed/admin gating, and static asset serving
+- `src/client/components/shared/` — channel-selector, plan-badge, plan-gate
+- `src/client/components/billing/`, `src/client/components/admin/`, `src/client/components/widgets/`, `src/client/components/placements/`
+- `lib/auth.ts`, `lib/security.ts`, `lib/admin-auth.ts` — auth, session, and admin helpers
 - `lib/services/` — BC API helpers, feature service layer
 - `lib/db.ts`, `lib/prisma.ts`, `prisma/schema.prisma` — persistence
 - `lib/generated/prisma` — Prisma client output (do not edit)
-- `hooks/` — SWR hooks: plan, billing, channels, widget templates, placements, admin, merchant templates
+- `hooks/` — SWR hooks: plan, billing, channels, widget templates, placements, admin, page templates
 - `types/` — shared API and UI contracts
 - `__tests__/` — Vitest service-layer coverage
 - `docs/` — app-specific product docs
@@ -34,17 +37,28 @@ pnpm lint
 pnpm test
 pnpm test:coverage
 pnpm typecheck
-pnpm build        # prisma generate + prisma migrate deploy + next build (side-effectful)
+pnpm build        # prisma generate + prisma migrate deploy + Vite client/server build (side-effectful)
+pnpm build:hono   # Vite client/server build without DB migration deploy
+pnpm smoke:hono
 pnpm exec prisma generate
 ```
 
 Use `pnpm lint` for light validation. Only run `pnpm build` when DB migration is intentional.
 
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove. Standing project rule. -->
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  non-obvious invariants, workarounds, or subtle control flow. Comment intent and the why —
+  not line-by-line mechanics.
+
 ## Conventions
 
-- Next.js 16 App Router. Read `node_modules/next/dist/docs/` before framework changes.
-- Route handlers in `app/api/**`. Use `proxy.ts` — not `middleware.ts`.
-- Auth merchant routes with `getSession(request)`; admin routes with `getAdminSession(request)`.
+- Hono serves the API and Vite React SPA.
+- Route handlers live under `src/server/routes/**`.
+- Auth merchant routes with `getSessionFromRequest(request)`; admin routes with
+  `getAdminSessionFromRequest(request)`.
 - BigCommerce access tokens server-side only; encrypt before DB storage.
 - Prisma client in `lib/generated/prisma`.
 
@@ -60,7 +74,7 @@ Use `pnpm lint` for light validation. Only run `pnpm build` when DB migration is
 
 Key flags:
 - `ADMIN_STORE_HASH` — guards `/admin` and `/api/admin/**`; unset = 503
-- `ENFORCE_EMBED_CHECK=true` — enables iframe gating via `proxy.ts`; omit/other = bypass
+- `ENFORCE_EMBED_CHECK=true` — enables iframe gating in the Hono HTML gate; omit/other = bypass
 - `bc_app_session` — session cookie name
 
 ## Validation
@@ -80,7 +94,7 @@ Key flags:
 | Widget templates / placements   | `../../knowledge/bigcommerce/widgets-api.md`                 |
 | Widget UI input types           | `../../knowledge/bigcommerce/widget-ui-inputs.md`            |
 | BC content API                  | `../../knowledge/bigcommerce/content-api-patterns.md`        |
-| Next.js patterns                | `../../knowledge/platform/nextjs-patterns.md`                |
+| Hono / Vite runtime             | `../../knowledge/decisions/0007-hono-vite-embedded-apps.md`  |
 | Prisma / DB                     | `../../knowledge/platform/prisma-patterns.md`                |
 | Testing                         | `../../knowledge/platform/testing-strategy.md`               |
 

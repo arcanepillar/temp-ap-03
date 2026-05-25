@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCloseCurrentBlockSnippet, stripOuterEditorWrapperTag } from '@/app/components/shared/template-editor-utils';
+import { getCloseCurrentBlockSnippet, stripOuterEditorWrapperTag } from '@/src/client/components/shared/template-editor-utils';
 
 describe('template editor utils', () => {
     it('finds the innermost unmatched handlebars block close tag', () => {

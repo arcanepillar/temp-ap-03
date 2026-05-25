@@ -40,9 +40,17 @@ model Plan {
   activatedChannelIds  Int[]
   billingStatus    String    @default("active")
   subscriptionId   String?
+  billingInterval  String?
+  currencyCode     String?
+  priceCents       Int?
+  providerProductLevel String?
+  catalogVersion   String?
+  reconciliationStatus String?
+  entitlementsJson Json?
   trialEndsAt      DateTime?
   currentPeriodEnd DateTime?
   cancelScheduledAt DateTime?
+  lastTrialReminderSentAt DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -134,8 +142,9 @@ model WidgetConfig {
   styleJson        Json?
   isActive         Boolean        @default(true)
 
-  template         WidgetTemplate @relation(fields: [widgetTemplateId], references: [id], onDelete: Cascade)
+  template         WidgetTemplate          @relation(fields: [widgetTemplateId], references: [id], onDelete: Cascade)
   placements       WidgetPlacement[]
+  pageTemplateItems PageTemplateGroupItem[]
 }
 
 /// Per-store BC UUID created when a merchant first enables an admin template.
@@ -219,4 +228,75 @@ model WidgetPlacement {
   updatedAt                DateTime                @updatedAt
 
   @@index([storeHash, channelId, pageTemplate, entityId])
+}
+
+
+// ── Page Templates ────────────────────────────────────────────────────────────
+
+/// Admin-curated page template: a named bundle of widget configs installed as a group.
+/// Pro+ merchants can one-click install these onto a new or existing BC page.
+model PageTemplateGroup {
+  id           Int                    @id @default(autoincrement())
+  name         String
+  slug         String                 @unique
+  description  String?
+  thumbnailUrl String?
+  /// Minimum plan tier required to install ("pro" or "plus").
+  minTier      String                 @default("pro")
+  isActive     Boolean                @default(true)
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  items        PageTemplateGroupItem[]
+}
+
+/// One widget config + target region within a page template group.
+model PageTemplateGroupItem {
+  id                  Int               @id @default(autoincrement())
+  pageTemplateGroupId Int
+  widgetConfigId      Int
+  /// Target BC region name for this item, e.g. "main".
+  regionName          String
+  sortOrder           Int               @default(0)
+
+  group  PageTemplateGroup @relation(fields: [pageTemplateGroupId], references: [id], onDelete: Cascade)
+  config WidgetConfig      @relation(fields: [widgetConfigId], references: [id], onDelete: Cascade)
+}
+
+/// Feature usage events for rollup reporting to Platform API.
+/// Rows older than 90 days are pruned by the daily rollup cron job.
+model AppEvent {
+  id           String   @id @default(cuid())
+  storeHash    String
+  appSlug      String
+  eventType    String
+  eventVersion Int      @default(1)
+  planTier     String?
+  requestId    String?
+  metadata     Json?
+  occurredAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  @@index([storeHash, occurredAt])
+  @@index([eventType, occurredAt])
+  @@index([requestId])
+}
+
+/// App-local outbox for optional Platform API synchronization.
+/// Core app flows write local state first, then enqueue these events for
+/// best-effort delivery to the shared Platform DB through Platform API.
+model PlatformSyncEvent {
+  id            String    @id @default(cuid())
+  eventType     String
+  payload       Json
+  status        String    @default("pending")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  deliveredAt   DateTime?
+  lastError     String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([eventType, createdAt])
+  @@index([deliveredAt])
 }

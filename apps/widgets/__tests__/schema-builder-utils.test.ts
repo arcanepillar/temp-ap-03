@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIELD_TYPES } from '@/app/components/schema-builder/types';
+import { FIELD_TYPES } from '@/src/client/components/schema-builder/types';
 import {
     collectTemplateVariablesFromSchema,
     findSchemaFocusLocation,
@@ -8,7 +8,7 @@ import {
     getSchemaFocusKey,
     newHiddenSetting,
     toBcSchema,
-} from '@/app/components/schema-builder/utils';
+} from '@/src/client/components/schema-builder/utils';
 
 describe('schema builder utils', () => {
     it('lists every documented widget input type', () => {

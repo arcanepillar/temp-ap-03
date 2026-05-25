@@ -19,6 +19,8 @@ vi.mock('@/lib/db', () => ({
     updatePlanBillingState: updatePlanBillingStateMock,
 }));
 
+vi.mock('@/lib/services/billing/notifications', () => ({ sendBillingLifecycleNotification: vi.fn().mockResolvedValue(undefined) }));
+
 import { syncPlanFromWebhookPayload } from '@/lib/services/billing/reconcile';
 
 describe('syncPlanFromWebhookPayload', () => {
@@ -50,16 +52,20 @@ describe('syncPlanFromWebhookPayload', () => {
             tier: 'pro',
         });
 
-        expect(updatePlanBillingStateMock).toHaveBeenCalledWith('abc123', {
+        expect(updatePlanBillingStateMock).toHaveBeenCalledWith('abc123', expect.objectContaining({
             activatedChannelIds: [1, 3004],
             billingStatus: 'active',
             cancelScheduledAt: null,
+            catalogVersion: '2026-05-24',
             channelCount: 2,
             currentPeriodEnd: new Date('2026-05-16T00:00:00.000Z'),
+            priceCents: 4900,
+            providerProductLevel: 'pro',
+            reconciliationStatus: 'ok',
             subscriptionId: 'sub-1',
             tier: 'pro',
             trialEndsAt: null,
-        });
+        }));
         expect(completeBillingChangeMock).toHaveBeenCalledWith(7);
     });
 
@@ -85,16 +91,20 @@ describe('syncPlanFromWebhookPayload', () => {
             tier: 'starter',
         });
 
-        expect(updatePlanBillingStateMock).toHaveBeenCalledWith('abc123', {
+        expect(updatePlanBillingStateMock).toHaveBeenCalledWith('abc123', expect.objectContaining({
             activatedChannelIds: [],
             billingStatus: 'cancelled',
             cancelScheduledAt: null,
+            catalogVersion: '2026-05-24',
             channelCount: 1,
             currentPeriodEnd: new Date('2026-05-16T00:00:00.000Z'),
+            priceCents: 0,
+            providerProductLevel: 'free',
+            reconciliationStatus: 'ok',
             subscriptionId: 'sub-1',
             tier: 'free',
             trialEndsAt: null,
-        });
+        }));
         expect(completeBillingChangeMock).toHaveBeenCalledWith(9);
     });
 });

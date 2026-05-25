@@ -1,11 +1,3 @@
-<!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your
-training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code.
-Heed deprecation notices.
-<!-- END:nextjs-agent-rules -->
-
 # Widget Templates App — Agent Operating Notes
 
 > You are in `apps/widgets/`. Knowledge is at `../../knowledge/`.
@@ -26,10 +18,11 @@ template definitions and version tracking. Billing via BigCommerce Unified Billi
 
 ## Repo Map
 
-- `app/(features)/widgets/`, `app/(features)/placements/`, `app/(features)/billing/` — merchant UI
-- `app/admin/` — admin-only routes, guarded by `ADMIN_STORE_HASH`
+- `src/client/features/widgets/`, `src/client/features/placements/` — merchant UI screens
+- `src/client/admin/` — admin-only UI components and screens, guarded by `ADMIN_STORE_HASH`
+- `src/server/` — Hono server, API routes, embed/admin gating, and static asset serving
 - `lib/services/` — BC API helpers: admin-templates, channel-templates, placements, merchant-templates, plan-enforcer
-- `lib/auth.ts`, `lib/admin-auth.ts`, `lib/security.ts`, `proxy.ts` — auth layers
+- `lib/auth.ts`, `lib/admin-auth.ts`, `lib/security.ts` — auth layers
 - `lib/db.ts`, `lib/prisma.ts`, `prisma/schema.prisma` — persistence
 - `hooks/` — SWR hooks
 - `types/` — shared contracts
@@ -37,26 +30,38 @@ template definitions and version tracking. Billing via BigCommerce Unified Billi
 
 ## Commands
 
-- `npm run dev`
-- `npm run lint`
-- `npm run test`
-- `npm run test:coverage`
-- `npm run build` — side-effectful (runs `prisma migrate deploy`)
-- `npx prisma generate`
+- `pnpm dev`
+- `pnpm lint`
+- `pnpm test`
+- `pnpm test:coverage`
+- `pnpm typecheck`
+- `pnpm build` — side-effectful (`prisma migrate deploy` + Vite client/server build + Hono typecheck)
+- `pnpm build:hono` — Vite client/server build + Hono typecheck without DB migration deploy
+- `pnpm smoke:hono`
+- `pnpm exec prisma generate`
+
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove. Standing project rule. -->
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  non-obvious invariants, workarounds, or subtle control flow. Comment intent and the why —
+  not line-by-line mechanics.
 
 ## Constraints
 
 - Required env: `CLIENT_ID`, `CLIENT_SECRET`, `AUTH_CALLBACK`, `JWT_KEY`, `TOKEN_ENCRYPTION_KEY`, `DATABASE_URL`
 - Optional env: `API_URL`, `LOGIN_URL`, `BIGCOMMERCE_FRAME_ANCESTORS`, `BC_PLAN_ID_STARTER`, `BC_PLAN_ID_PRO`, `BC_PLAN_ID_PLUS`, `BC_APPLICATION_ID`, `BC_PARTNER_ACCOUNT_UUID`, `BC_ACCOUNT_API_TOKEN`, `BC_UNIFIED_BILLING_API_URL`, `ENFORCE_EMBED_CHECK`, `ADMIN_STORE_HASH`
+- Platform API sync env: `PLATFORM_API_URL`, `PLATFORM_API_TOKEN`
 - `ADMIN_STORE_HASH`: guards `/admin` and `/api/admin/**`; unset = 503
 - Session cookie: `bc_app_session`
-- `npm run build` is side-effectful — runs DB migrations
+- `pnpm build` is side-effectful — runs DB migrations
 
 ## Validation
 
-- Light: `npm run lint`
-- Logic: `npm run test` and `npm run lint`
-- DB: `npm run build` (intentional only)
+- Light: `pnpm lint`
+- Logic: `pnpm test` and `pnpm lint`
+- DB: `pnpm build` (intentional only)
 
 ## Task-Based Knowledge
 
@@ -68,7 +73,7 @@ template definitions and version tracking. Billing via BigCommerce Unified Billi
 | Billing / webhooks              | `../../knowledge/bigcommerce/billing-webhooks.md`            |
 | Widget templates / placements   | `../../knowledge/bigcommerce/widgets-api.md`                 |
 | Widget UI input types           | `../../knowledge/bigcommerce/widget-ui-inputs.md`            |
-| Next.js patterns                | `../../knowledge/platform/nextjs-patterns.md`                |
+| Hono / Vite runtime             | `../../knowledge/decisions/0007-hono-vite-embedded-apps.md`  |
 | Prisma / DB                     | `../../knowledge/platform/prisma-patterns.md`                |
 | Testing                         | `../../knowledge/platform/testing-strategy.md`               |
 

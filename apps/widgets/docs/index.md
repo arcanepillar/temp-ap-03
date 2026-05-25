@@ -8,8 +8,14 @@ Knowledge lives in two layers:
 ## App Docs
 
 - [overview.md](./overview.md) — feature areas, plan tiers, key source files, Prisma models
+- [features.md](./features.md) — plan-based feature breakdown and entitlement matrix
+- [workflows.md](./workflows.md) — key user journeys: template enable/disable, placements, merchant templates, billing
+- [data-model.md](./data-model.md) — Prisma model reference for all widget-specific models
 - [domain-rules.md](./domain-rules.md) — plan enforcement, template/placement/channel invariants
 - [api-surface.md](./api-surface.md) — full route inventory
+- [security.md](./security.md) — auth guards, embed security, plan enforcement boundaries
+- [known-gaps.md](./known-gaps.md) — product limitations, coverage gaps, deferred work
+- [backlog.md](./backlog.md) — actionable open work
 
 ## Task State
 

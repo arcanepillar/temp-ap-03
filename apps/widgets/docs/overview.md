@@ -60,9 +60,9 @@ Merchant-facing placement manager.
 ## Auth Model
 
 - Session cookie: `bc_app_session`
-- All API routes: `getSession(request)` required
-- Admin routes: additionally enforce `ADMIN_STORE_HASH` via `getAdminSession()`
-- Embed gating: `proxy.ts` guards HTML entry points; `ENFORCE_EMBED_CHECK=true` makes it strict
+- All API routes: `getSessionFromRequest(request)` required
+- Admin routes: additionally enforce `ADMIN_STORE_HASH` via `getAdminSessionFromRequest(request)`
+- Embed gating: the Hono HTML gate guards HTML entry points; `ENFORCE_EMBED_CHECK=true` makes it strict
 
 ## Key Source Files
 

@@ -197,7 +197,7 @@ describe('enableTemplate', () => {
     it('throws 404 when the widget template does not exist', async () => {
         wtFindUniqueMock.mockResolvedValue(null);
 
-        await expect(enableTemplate(STORE, CHANNEL, 99, ACCESS_TOKEN))
+        await expect(enableTemplate(STORE, CHANNEL, 99, ACCESS_TOKEN, 'free'))
             .rejects.toMatchObject({ status: 404 });
     });
 
@@ -207,8 +207,9 @@ describe('enableTemplate', () => {
         bcPostMock.mockResolvedValue({ data: { uuid: 'bc-uuid-1' } });
         swtCreateMock.mockResolvedValue({ id: 1, storeHash: STORE, widgetTemplateId: 1, bcTemplateUuid: 'bc-uuid-1' });
         ctUpsertMock.mockResolvedValue(makeChannelTemplate(true));
+        ctCountMock.mockResolvedValue(0); // below the free-tier limit of 2
 
-        await enableTemplate(STORE, CHANNEL, 1, ACCESS_TOKEN);
+        await enableTemplate(STORE, CHANNEL, 1, ACCESS_TOKEN, 'free');
 
         expect(bcPostMock).toHaveBeenCalledWith('/content/widget-templates', {
             name: 'Banner',
@@ -223,8 +224,9 @@ describe('enableTemplate', () => {
         wtFindUniqueMock.mockResolvedValue(makeTemplate());
         swtFindUniqueMock.mockResolvedValue({ id: 1, storeHash: STORE, widgetTemplateId: 1, bcTemplateUuid: 'existing-uuid' });
         ctUpsertMock.mockResolvedValue(makeChannelTemplate(true));
+        ctCountMock.mockResolvedValue(0);
 
-        await enableTemplate(STORE, CHANNEL, 1, ACCESS_TOKEN);
+        await enableTemplate(STORE, CHANNEL, 1, ACCESS_TOKEN, 'free');
 
         expect(bcPostMock).not.toHaveBeenCalled();
     });
@@ -233,8 +235,9 @@ describe('enableTemplate', () => {
         wtFindUniqueMock.mockResolvedValue(makeTemplate());
         swtFindUniqueMock.mockResolvedValue({ id: 1, storeHash: STORE, widgetTemplateId: 1, bcTemplateUuid: 'uuid' });
         ctUpsertMock.mockResolvedValue(makeChannelTemplate(true));
+        ctCountMock.mockResolvedValue(0);
 
-        await enableTemplate(STORE, CHANNEL, 1, ACCESS_TOKEN);
+        await enableTemplate(STORE, CHANNEL, 1, ACCESS_TOKEN, 'free');
 
         expect(ctUpsertMock).toHaveBeenCalledWith(expect.objectContaining({
             create: expect.objectContaining({ enabled: true }),

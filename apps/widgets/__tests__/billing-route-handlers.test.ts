@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NextRequest } from 'next/server';
-import { createHttpError } from '@/lib/http';
+import { createApp } from '@/src/server/app';
+import { createHttpError } from '@/lib/http-core';
 
 const {
     abandonBillingChangeMock,
@@ -50,7 +50,7 @@ vi.mock('node:crypto', () => ({
 
 vi.mock('@/lib/auth', () => ({
     getAppOrigin: getAppOriginMock,
-    getSession: getSessionMock,
+    getSessionFromRequest: getSessionMock,
 }));
 
 vi.mock('@/lib/db', () => ({
@@ -83,20 +83,32 @@ vi.mock('@/lib/services/billing/store-info', () => ({
     ensureMerchantAccountUuid: ensureMerchantAccountUuidMock,
 }));
 
-import { POST as applyScheduledChangePost } from '@/app/api/billing/apply-scheduled-change/route';
-import { POST as cancelPost } from '@/app/api/billing/cancel/route';
-import { POST as clearPendingCheckoutPost } from '@/app/api/billing/clear-pending-checkout/route';
-import { POST as checkoutPost } from '@/app/api/billing/checkout/route';
-import { GET as billingReturnGet } from '@/app/api/billing/return/route';
-import { POST as scheduleChangePost } from '@/app/api/billing/schedule-change/route';
-import { GET as upgradeGet } from '@/app/api/billing/upgrade/route';
+vi.mock('@/lib/events', () => ({ recordEvent: vi.fn() }));
 
 const makeJsonPostRequest = (body?: unknown) =>
-    new Request('http://localhost/api/test', {
+    ({
         body: body === undefined ? undefined : JSON.stringify(body),
         headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
         method: 'POST',
-    });
+    }) satisfies RequestInit;
+
+const request = (path: string, init?: RequestInit) =>
+    createApp({ appSlug: 'widgets' }).request(path, init);
+
+const requestPath = (request: Request) => {
+    const url = new URL(request.url);
+    return `${url.pathname}${url.search}`;
+};
+
+const applyScheduledChangePost = (init: RequestInit) =>
+    request('/api/billing/apply-scheduled-change', init);
+const cancelPost = (init: RequestInit) => request('/api/billing/cancel', init);
+const clearPendingCheckoutPost = (init: RequestInit) =>
+    request('/api/billing/clear-pending-checkout', init);
+const checkoutPost = (init: RequestInit) => request('/api/billing/checkout', init);
+const scheduleChangePost = (init: RequestInit) => request('/api/billing/schedule-change', init);
+const billingReturnGet = (request: Request) => createApp({ appSlug: 'widgets' }).request(requestPath(request));
+const upgradeGet = (request: Request) => createApp({ appSlug: 'widgets' }).request(requestPath(request));
 
 describe('billing route handlers', () => {
     beforeEach(() => {
@@ -171,6 +183,8 @@ describe('billing route handlers', () => {
             kind: 'upgrade',
         });
         expect(createBillingChangeMock).toHaveBeenCalledWith({
+            billingInterval: 'MONTH',
+            currencyCode: 'USD',
             kind: 'upgrade',
             quotedAmount: 73.5,
             redirectNonce: 'nonce-123',
@@ -258,6 +272,8 @@ describe('billing route handlers', () => {
             status: 'ACTIVE',
         });
         expect(createBillingChangeMock).toHaveBeenCalledWith({
+            billingInterval: 'MONTH',
+            currencyCode: 'USD',
             effectiveAt: new Date('2026-05-16T00:00:00.000Z'),
             kind: 'downgrade',
             quotedAmount: 19,
@@ -367,6 +383,27 @@ describe('billing route handlers', () => {
         );
     });
 
+    it('treats cancellation on an already-free store as a no-op', async () => {
+        getOrCreatePlanMock.mockResolvedValue({
+            activatedChannelIds: [],
+            channelCount: 1,
+            subscriptionId: null,
+            tier: 'free',
+        });
+
+        const response = await cancelPost(makeJsonPostRequest() as never);
+
+        expect(response.status).toBe(200);
+        await expect(response.json()).resolves.toEqual({
+            alreadyFree: true,
+            cancelled: false,
+            subscriptionId: null,
+        });
+        expect(cancelSubscriptionMock).not.toHaveBeenCalled();
+        expect(createBillingChangeMock).not.toHaveBeenCalled();
+        expect(updatePlanBillingStateMock).not.toHaveBeenCalled();
+    });
+
     it('schedules cancellation at period end when BigCommerce returns a future date', async () => {
         getOrCreatePlanMock.mockResolvedValue({
             subscriptionId: 'sub-1',
@@ -433,11 +470,11 @@ describe('billing route handlers', () => {
             status: 'ACTIVE',
         });
 
-        const response = await billingReturnGet(new NextRequest(
+        const response = await billingReturnGet(new Request(
             'http://localhost/api/billing/return?nonce=nonce-123',
         ));
 
-        expect(response.status).toBe(307);
+        expect(response.status).toBe(302);
         expect(response.headers.get('location')).toBe(
             'https://app.example.test/?billing=success&context=store%2Fabc123',
         );
@@ -456,11 +493,11 @@ describe('billing route handlers', () => {
             status: 'TRIALING',
         });
 
-        const response = await billingReturnGet(new NextRequest(
+        const response = await billingReturnGet(new Request(
             'http://localhost/api/billing/return?nonce=nonce-123',
         ));
 
-        expect(response.status).toBe(307);
+        expect(response.status).toBe(302);
         expect(response.headers.get('location')).toBe(
             'https://app.example.test/?billing=success&context=store%2Fabc123',
         );
@@ -476,11 +513,11 @@ describe('billing route handlers', () => {
     it('abandons the checkout when no active subscription is found on return', async () => {
         selectActiveSubscriptionMock.mockReturnValue(null);
 
-        const response = await billingReturnGet(new NextRequest(
+        const response = await billingReturnGet(new Request(
             'http://localhost/api/billing/return?nonce=nonce-123',
         ));
 
-        expect(response.status).toBe(307);
+        expect(response.status).toBe(302);
         expect(response.headers.get('location')).toBe(
             'https://app.example.test/?billing=abandoned&context=store%2Fabc123',
         );
@@ -499,11 +536,11 @@ describe('billing route handlers', () => {
             targetChannelIds: [1, 3004],
         });
 
-        const response = await billingReturnGet(new NextRequest(
+        const response = await billingReturnGet(new Request(
             'http://localhost/api/billing/return?nonce=nonce-123',
         ));
 
-        expect(response.status).toBe(307);
+        expect(response.status).toBe(302);
         expect(response.headers.get('location')).toBe(
             'https://app.example.test/?billing=success&context=store%2Fabc123',
         );
@@ -513,13 +550,98 @@ describe('billing route handlers', () => {
     });
 
     it('redirects legacy upgrade links back into the billing page', async () => {
-        const response = await upgradeGet(new NextRequest(
+        const response = await upgradeGet(new Request(
             'http://localhost/api/billing/upgrade?context=store/abc123&tab=editor',
         ));
 
-        expect(response.status).toBe(307);
+        expect(response.status).toBe(302);
         expect(response.headers.get('location')).toBe(
             'https://app.example.test/?context=store%2Fabc123&tab=editor&billing=legacy-upgrade',
         );
+    });
+
+    it('creates an initial-purchase checkout when the store has no active subscription', async () => {
+        // Resume from cancelled: subscriptionId is null, tier is free, no active channels.
+        getOrCreatePlanMock.mockResolvedValue({
+            activatedChannelIds: [],
+            channelCount: 1,
+            subscriptionId: null,
+            tier: 'free',
+        });
+        getStoreBillingIdentityMock.mockResolvedValue({ subscriptionId: null });
+
+        const response = await checkoutPost(makeJsonPostRequest({
+            channelIds: [1],
+            tier: 'starter',
+        }) as never);
+
+        expect(response.status).toBe(200);
+        const body = await response.json();
+        expect(body.kind).toBe('initial_purchase');
+        // No existing subscription — BC checkout must start a fresh subscription.
+        expect(createCheckoutMock).toHaveBeenCalledWith(expect.objectContaining({
+            subscriptionId: undefined,
+        }));
+    });
+
+    it('rejects an immediate checkout when there is no billable plan change', async () => {
+        // Plan already matches the requested tier and channels — no change needed.
+        getOrCreatePlanMock.mockResolvedValue({
+            activatedChannelIds: [1],
+            channelCount: 1,
+            subscriptionId: 'sub-1',
+            tier: 'starter',
+        });
+
+        const response = await checkoutPost(makeJsonPostRequest({
+            channelIds: [1],
+            tier: 'starter',
+        }) as never);
+
+        expect(response.status).toBe(409);
+        await expect(response.json()).resolves.toEqual({
+            message: 'No billable plan change is required.',
+        });
+        expect(createCheckoutMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects a downgrade submitted through the immediate checkout endpoint', async () => {
+        getOrCreatePlanMock.mockResolvedValue({
+            activatedChannelIds: [1, 3004],
+            channelCount: 2,
+            subscriptionId: 'sub-1',
+            tier: 'pro',
+        });
+
+        const response = await checkoutPost(makeJsonPostRequest({
+            channelIds: [1],
+            tier: 'starter',
+        }) as never);
+
+        expect(response.status).toBe(409);
+        await expect(response.json()).resolves.toEqual({
+            message: 'Use /api/billing/schedule-change for downgrades or channel removals.',
+        });
+        expect(createCheckoutMock).not.toHaveBeenCalled();
+    });
+
+    it('redirects to abandoned when the billing return nonce matches a non-pending change', async () => {
+        // A change that was already abandoned should not re-trigger subscription lookup.
+        getBillingChangeByNonceMock.mockResolvedValue({
+            id: 55,
+            storeHash: 'abc123',
+            status: 'abandoned',
+            targetChannelIds: [],
+        });
+
+        const response = await billingReturnGet(new Request(
+            'http://localhost/api/billing/return?nonce=nonce-123',
+        ));
+
+        expect(response.status).toBe(302);
+        expect(response.headers.get('location')).toBe(
+            'https://app.example.test/?billing=abandoned&context=store%2Fabc123',
+        );
+        expect(listSubscriptionsByStoreMock).not.toHaveBeenCalled();
     });
 });

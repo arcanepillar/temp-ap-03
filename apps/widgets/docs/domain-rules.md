@@ -2,13 +2,15 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-04-23`
+- Last reviewed: `2026-05-24`
 
 ## Plan Enforcement
 
 - `canPerformAction(tier, action)` is the single server-side entitlement check.
-- `merchantTemplates` action requires `plus` tier; returns 403 for free/starter/pro.
-- `placementHistory` requires `starter` or above.
+  - `placementHistory` — requires `starter` or above.
+  - `premiumTemplates` — requires `pro` or above; gates templates with `minTier = "pro"`.
+  - `pageTemplates` — requires `pro` or above; gates the page template install flow.
+- `getMaxEnabledTemplates(tier)` returns the per-tier enabled-template cap: 2 / 10 / 30 / `null`.
 - Plan enforcement is always server-side; client gating (`PlanGate`) is UI-only.
 
 ## Widget Template Invariants
@@ -26,12 +28,24 @@
 - BC 404 on template delete clears the local UUID mapping (stale UUID cleanup); other BC errors
   keep local state enabled so the merchant can retry.
 
-## Merchant Template Invariants
+## Enable Limit and Premium Gate
 
-- Merchant template DB rows store only `bcTemplateUuid` + display metadata.
-- HTML/CSS/JS, storefront API query, and schema are sent to BC and never written to the app DB.
-- Merchant edits fetch the current BC template for the editor, then update via BC `PUT` with
-  `create_new_version: true`, preserving existing placed widgets on the original version.
+- `enableTemplate()` enforces two plan gates before provisioning:
+  1. **Premium gate** — templates with `minTier = "pro"` throw 403 for Free/Starter stores.
+  2. **Enable limit** — counted store-wide across all channels (not per-channel); exceeding the
+     cap throws 403 with a message directing the merchant to disable a template or upgrade.
+- The count is store-wide to prevent bypass by enabling the same template on multiple channels.
+
+## Page Template Invariants
+
+- A `PageTemplateGroup` is a named admin-curated bundle of (`WidgetConfig`, `regionName`) pairs.
+- Install requires `pageTemplates` entitlement (Pro+); 403 returned otherwise.
+- Install auto-enables each group item's `WidgetTemplate` for the target channel before creating
+  the placement. Non-fatal BC provisioning errors during auto-enable are swallowed; 403 plan
+  gate errors are re-thrown.
+- `PageTemplateGroupItem.sortOrder` determines the order placements are created on the BC page.
+- `PageTemplateGroup.minTier` is informational for the merchant UI lock badge; the server-side
+  install gate is the `pageTemplates` entitlement, not `minTier`.
 
 ## Placement Invariants
 
@@ -48,13 +62,15 @@
 ## Uninstall Cleanup
 
 - Uninstall deletes store-scoped widget rows: `WidgetPlacement`, `ChannelTemplate`,
-  `StoreWidgetTemplate`, `MerchantWidgetTemplate`.
+  `StoreWidgetTemplate`.
+- `MerchantWidgetTemplate` rows are retained (data preserved; the feature was removed in
+  2026-05-24 but historical data is not purged).
 - `Plan` and `BillingChange` are retained for billing continuity and reinstall reconciliation.
 - `Store` row is retained (access fields nulled, `uninstalledAt` stamped).
 
 ## `withContext` Rule
 
-- `withContext` returns `{ pathname, query }` for Next.js `router.push()` navigation only.
+- `withContext` returns `{ pathname, query }` for SPA route navigation only.
 - Never use `withContext` in SWR keys or `fetch()` calls.
 - Convert to a plain string via `URLSearchParams` when `router.push()` requires a string argument.
 
