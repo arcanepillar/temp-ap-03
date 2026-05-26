@@ -45,7 +45,7 @@ const cms = createContentClient({
 });
 ```
 
-### Tag-based revalidation (recommended)
+### Tag-based revalidation (proposed)
 
 ```ts
 const cms = createContentClient({
@@ -54,13 +54,14 @@ const cms = createContentClient({
 });
 ```
 
-Trigger revalidation from a Payload `afterChange` hook or webhook:
+Do not enable this for `apps/website` until ADR 0005 is approved and the Cloudflare/OpenNext tag
+cache binding is provisioned. Once those exist, trigger revalidation from a Payload hook:
 
 ```ts
 await fetch(`${process.env.WEBSITE_URL}/api/revalidate`, {
   method: 'POST',
   headers: { Authorization: `Bearer ${process.env.REVALIDATE_SECRET}` },
-  body: JSON.stringify({ tag: 'cms-content' }),
+  body: JSON.stringify({ tags: ['cms'] }),
 });
 ```
 
@@ -75,17 +76,20 @@ const cms = createContentClient({
 
 Use sparingly — defeats Cloudflare edge caching too.
 
-## Cloudflare Pages CDN
+## Cloudflare Workers CDN
 
 Cloudflare automatically caches:
 - Static assets (JS, CSS, images) with long TTLs based on `_next/static/` hashes.
 - HTML pages according to the `Cache-Control` header Next.js sets.
 
-For Cloudflare Pages, Next.js sets `Cache-Control: s-maxage=31536000, immutable` on hashed static assets and `Cache-Control: s-maxage=<revalidate>, stale-while-revalidate` on ISR pages.
+For `apps/website`, OpenNext serves static assets through Workers assets and stores ISR/data cache
+entries in Cloudflare R2 via the `NEXT_INC_CACHE_R2_BUCKET` binding. Time-based revalidation is
+coordinated by the `NEXT_CACHE_DO_QUEUE` Durable Object binding.
 
 ### Cache purge on deploy
 
-Cloudflare Pages purges the project cache automatically on each deployment. No manual action required for static assets.
+Deploying a new Worker version updates the generated assets and cache seed data. No manual purge is
+required for hashed static assets.
 
 For on-demand purge of specific URLs (e.g., after CMS publish):
 
@@ -107,4 +111,4 @@ Next.js sets `Cache-Control: public, max-age=0, must-revalidate` on HTML respons
 | Static assets (JS/CSS) | Immutable | Hashed filenames, long max-age |
 | ISR pages | 60s | `fetchOptions: { next: { revalidate: 60 } }` |
 | CMS REST API | 60s | `s-maxage=60, stale-while-revalidate=300` |
-| On-demand updates | Instant | Tag-based revalidation from Payload hook |
+| On-demand updates | Instant | Proposed in [ADR 0005](../decisions/0005-cms-revalidation.md); requires OpenNext tag cache |

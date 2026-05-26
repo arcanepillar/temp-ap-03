@@ -32,6 +32,14 @@ consumed by `@arcane/content-client`. Media on Cloudflare R2. Deployed to Railwa
 - `pnpm test:int`
 - `pnpm test:e2e`
 
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove. Standing project rule. -->
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  non-obvious invariants, workarounds, or subtle control flow. Comment intent and the why —
+  not line-by-line mechanics.
+
 ## Constraints
 
 - Payload 3.x: APIs and file structure differ from Payload 2.x — do not assume prior knowledge

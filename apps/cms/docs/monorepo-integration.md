@@ -37,6 +37,9 @@ Define collections before implementing the client SDK.
 
 - [x] **App content collections** — banners, announcements, FAQs, promotions, support links,
   onboarding steps, feature flags, and changelog entries
+- [x] **Campaign targeting metadata** — banners and promotions can set optional `campaignKey`
+  values such as `cross_sell:widgets`; embedded app backends filter those entries with Platform API
+  eligibility before rendering.
 - [x] **Public aggregate endpoint** — `GET /app-content/[appSlug]`
 - [x] **Cache headers** — `Cache-Control: public, s-maxage=300, stale-while-revalidate=3600`
 - [x] **Safe response shape** — strips draft/status/system fields from app-content entries
@@ -58,9 +61,8 @@ The `content/` folder at the repo root is for source content files (markdown, MD
 imported or pushed into the CMS. This is optional — some teams manage all content in the CMS
 admin UI. Decide the editorial workflow:
 
-- [x] **Option A: CMS-first** — all content created/edited in Payload admin UI; `content/` not used
-- [ ] **Option B: File-first** — markdown files in `content/` as source, imported into CMS on deploy
-- Recommendation: start with CMS-first (Option A) for simplicity
+- [x] **Option A: CMS-first** — all content created/edited in Payload admin UI; `content/` not used. **Chosen approach.**
+- [x] **Option B: File-first** — deferred/not chosen. Option A is the editorial workflow. Revisit only if bulk-import from markdown becomes a requirement.
 
 ---
 

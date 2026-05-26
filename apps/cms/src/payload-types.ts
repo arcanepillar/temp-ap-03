@@ -494,6 +494,10 @@ export interface Banner {
   message: string;
   tone: 'info' | 'success' | 'warning' | 'critical';
   placement: string;
+  /**
+   * Optional Platform API eligibility key, for example cross_sell:widgets.
+   */
+  campaignKey?: string | null;
   ctaLabel?: string | null;
   href?: string | null;
   priority?: number | null;
@@ -558,6 +562,10 @@ export interface Promotion {
   app: number | App;
   title: string;
   description: string;
+  /**
+   * Optional Platform API eligibility key, for example cross_sell:widgets.
+   */
+  campaignKey?: string | null;
   ctaLabel?: string | null;
   href?: string | null;
   startsAt?: string | null;
@@ -1069,6 +1077,7 @@ export interface BannersSelect<T extends boolean = true> {
   message?: T;
   tone?: T;
   placement?: T;
+  campaignKey?: T;
   ctaLabel?: T;
   href?: T;
   priority?: T;
@@ -1116,6 +1125,7 @@ export interface PromotionsSelect<T extends boolean = true> {
   app?: T;
   title?: T;
   description?: T;
+  campaignKey?: T;
   ctaLabel?: T;
   href?: T;
   startsAt?: T;

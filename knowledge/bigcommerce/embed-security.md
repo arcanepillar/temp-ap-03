@@ -2,7 +2,7 @@
 
 - Scope: `workspace-shared`
 - Status: `active`
-- Last reviewed: `2026-04-20`
+- Last reviewed: `2026-05-24`
 - Seed source: `apps/duplicator/lib/security.ts`, `apps/duplicator/proxy.ts`
 
 ## Summary
@@ -21,6 +21,9 @@ verification.
   secure when the callback origin is HTTPS.
 - Embedded-request heuristics should allow iframe requests and BigCommerce admin referers.
 - CSRF-sensitive routes should trust only the configured app origin.
+- Fixed-height embedded shells should not rely on page/body scroll. Route pages that can exceed the
+  iframe height must fill the shell with `min-h-0 flex-1` and put their long content in an internal
+  `overflow-y-auto` region.
 
 ## Default Flow
 

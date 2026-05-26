@@ -3,19 +3,19 @@
 - Scope: `app-specific`
 - Status: `active`
 - Last reviewed: `2026-04-19`
-- Canonical sources: `app/layout.tsx`, `app/page.tsx`, `app/(features)/**`, `context/**`, `app/api/**`, `lib/**`
+- Canonical sources: `src/client/main.tsx`, `src/client/App.tsx`, `src/client/features/**`, `context/**`, `src/server/routes/**`, `lib/**`
 
 ## Runtime Layers
 
 | Layer | Purpose | Main files |
 | --- | --- | --- |
-| Root shell | Global HTML, providers, toaster | `app/layout.tsx` |
+| Root shell | Global HTML, providers, toaster | `src/client/main.tsx` |
 | Embedded session layer | Read `context` from URL, initialize BC SDK, preserve context in links | `context/session.tsx` |
 | App shell layer | Shared plan and active channel state across routes | `context/app-shell.tsx` |
-| Entry gating | Redirect obvious standalone HTML launches to `/launch-required` | `proxy.ts`, `middleware.ts` |
-| Feature routes | Route-based UI surfaces for each workflow | `app/page.tsx`, `app/(features)/**` |
+| Entry gating | Redirect obvious standalone HTML launches to `/launch-required` | the Hono HTML gate |
+| Feature routes | Route-based UI surfaces for each workflow | `src/client/App.tsx`, `src/client/features/**` |
 | Client data hooks | SWR wrappers and local interaction helpers | `hooks/**` |
-| API routes | Authenticated server boundary for all BC/DB writes | `app/api/**` |
+| API routes | Authenticated server boundary for all BC/DB writes | `src/server/routes/**` |
 | Service layer | Normalize BC payloads, implement duplication and billing logic | `lib/services/**` |
 | Persistence | Store install, plan, billing, logs, restore points | `lib/db.ts`, `prisma/schema.prisma` |
 
@@ -48,7 +48,7 @@ That leads to four distinct classes of state:
 - `/restore`: restore-point page
 - `/billing`: dedicated billing page
 
-All feature routes render inside `app/(features)/layout.tsx`, which provides `AppHeader` and
+All feature routes render inside `src/client/features/layout.tsx`, which provides `AppHeader` and
 `AppNav`.
 
 ## Ownership Boundaries
@@ -98,9 +98,9 @@ Separates cross-route app state from URL parsing. It owns:
 That lets the header/nav behave consistently across feature routes without every page doing its
 own `usePlan()` + query-param bootstrap.
 
-## Why `proxy.ts` Exists But Does Not Secure The App
+## Why the Hono HTML gate Exists But Does Not Secure The App
 
-`proxy.ts` only guards HTML entry points. It checks whether the request looks embedded and whether
+the Hono HTML gate only guards HTML entry points. It checks whether the request looks embedded and whether
 the cookie looks non-expired. That is useful for UX, but it is intentionally optimistic.
 
 Real authorization happens later in `getSession(request)` inside each API route.
@@ -111,7 +111,7 @@ If you were recreating the same shape manually, keep this order:
 
 1. Root layout and providers
 2. Embedded session helper
-3. `proxy.ts` HTML gating
+3. the Hono HTML gate HTML gating
 4. Auth/session route handlers
 5. BC content service wrappers
 6. Full-copy API route

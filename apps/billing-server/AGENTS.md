@@ -12,8 +12,8 @@
 ## App Summary
 
 Local test server mimicking the BigCommerce Unified Billing API. Node.js/Express + GraphQL.
-SQLite for local state. Allows `duplicator` and `widgets` to be tested against a realistic billing
-flow without the real BC sandbox.
+Postgres for local state. Allows `duplicator` and `widgets` to be tested against a realistic
+billing flow without the real BC sandbox.
 
 ## Repo Map
 
@@ -23,13 +23,21 @@ flow without the real BC sandbox.
 - `src/types.ts` — type definitions
 - `src/webhooks.ts` — webhook dispatch
 - `src/routes/` — HTTP handlers (admin dashboard, checkout, admin API)
-- `prisma/` — SQLite schema
+- `prisma/` — Postgres schema
 - `PLAN.md` — implementation reference (all phases done)
 
 ## Commands
 
-- `npm run dev` — starts on port 4010
-- `npm run build`
+- `pnpm dev` — starts on port 4010 from `apps/billing-server`
+- `pnpm build`
+
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove. Standing project rule. -->
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  non-obvious invariants, workarounds, or subtle control flow. Comment intent and the why —
+  not line-by-line mechanics.
 
 ## Constraints
 

@@ -6,13 +6,16 @@
 ## App Summary
 
 Embedded BigCommerce admin app for page and widget duplication. Merchants duplicate pages,
-widgets, layouts, and snapshots within or across channels. Monetized via BC Unified Billing.
+widgets, layouts, and snapshots within the selected channel. Cross-channel duplication is
+currently rejected server-side and preserved only as deferred historical notes. Monetized via BC
+Unified Billing.
 
 ## Repo Map
 
-- `app/` — App Router pages and route handlers
-- `app/components/page-duplicator/` — main embedded app UI
-- `lib/auth.ts`, `lib/security.ts`, `proxy.ts` — auth, session, embed gating
+- `app/` — React SPA screens and app-specific UI components
+- `src/server/` — Hono server, API routes, embed gating, and static asset serving
+- `src/client/components/page-duplicator/` — main embedded app UI
+- `lib/auth.ts`, `lib/security.ts` — auth and session helpers
 - `lib/services/` — BigCommerce API helpers and duplication service layer
 - `lib/db.ts`, `lib/prisma.ts`, `prisma/schema.prisma` — persistence and Prisma
 - `lib/generated/prisma` — Prisma client output (do not edit)
@@ -24,25 +27,30 @@ widgets, layouts, and snapshots within or across channels. Monetized via BC Unif
 ## Commands
 
 ```bash
-npm run dev
-npm run lint
-npm run test
-npm run test:coverage
-npm run build        # prisma generate + prisma migrate deploy + next build (side-effectful)
-npx prisma generate
+pnpm dev
+pnpm lint
+pnpm test
+pnpm test:coverage
+pnpm typecheck
+pnpm build        # prisma generate + prisma migrate deploy + Vite client/server build (side-effectful)
+pnpm build:hono   # Vite client/server build without DB migration deploy
+pnpm smoke:hono
+pnpm exec prisma generate
 ```
 
-Use `npm run lint` for light validation. Only run `npm run build` when DB migration is intentional.
+Use `pnpm lint` for light validation. Only run `pnpm build` when DB migration is intentional.
 
 ## Conventions
 
-- Next.js 16 App Router. Read `node_modules/next/dist/docs/` before framework changes.
-- Route handlers in `app/api/**`. Use `proxy.ts` — not `middleware.ts`.
-- Auth all server routes with `getSession(request)`.
+- Hono serves the API and Vite React SPA.
+- Route handlers live under `src/server/routes/**`.
+- Auth all server routes with `getSessionFromRequest(request)`.
 - BigCommerce access tokens server-side only; encrypt before DB storage.
 - Prisma client in `lib/generated/prisma`.
-- New or substantially changed code: add a brief comment where control flow, billing/state
-  transitions, or data invariants are not obvious. Comment intent, not mechanics.
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  BigCommerce-specific gotchas, non-obvious invariants, workarounds, or subtle control flow.
+  Comment intent and the why — not line-by-line mechanics. Do not remove this rule.
 
 ## Required Env
 
@@ -55,15 +63,15 @@ Use `npm run lint` for light validation. Only run `npm run build` when DB migrat
 `BC_UNIFIED_BILLING_API_URL`, `ENFORCE_EMBED_CHECK`
 
 Key flags:
-- `ENFORCE_EMBED_CHECK=true` — enables iframe gating via `proxy.ts`; omit/other = bypass (dev default)
+- `ENFORCE_EMBED_CHECK=true` — enables iframe gating in the Hono HTML gate; omit/other = bypass (dev default)
 - `AUTH_CALLBACK` — affects cookie security and trusted-origin checks
 - `bc_app_session` — session cookie name
 
 ## Validation
 
-- Docs/config/light refactors: `npm run lint`
-- Duplication or plan logic: `npm run test` and `npm run lint`
-- DB-affecting validation: `npm run build` (intentional only)
+- Docs/config/light refactors: `pnpm lint`
+- Duplication or plan logic: `pnpm test` and `pnpm lint`
+- DB-affecting validation: `pnpm build` (intentional only)
 
 ## Task-Based Knowledge (load only what applies)
 
@@ -74,7 +82,7 @@ Key flags:
 | Env vars                        | `../../knowledge/bigcommerce/env-and-secrets.md`             |
 | Billing / webhooks              | `../../knowledge/bigcommerce/billing-webhooks.md`            |
 | BC pages or content API         | `../../knowledge/bigcommerce/content-api-patterns.md`        |
-| Next.js patterns                | `../../knowledge/platform/nextjs-patterns.md`                |
+| Hono / Vite runtime             | `../../knowledge/decisions/0007-hono-vite-embedded-apps.md`  |
 | Prisma / DB                     | `../../knowledge/platform/prisma-patterns.md`                |
 | Testing                         | `../../knowledge/platform/testing-strategy.md`               |
 

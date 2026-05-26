@@ -19,9 +19,9 @@ Heed deprecation notices.
 
 ## App Summary
 
-Arcane & Pillar marketing website on Cloudflare Pages. Next.js 16 App Router. Content-only —
-no database. All content fetched from CMS via `@arcane/content-client`. Uses `@arcane/ui`
-for shared components.
+Arcane & Pillar marketing website on Cloudflare Workers via OpenNext. Next.js 16 App Router.
+Content-only — no database. All content fetched from CMS via `@arcane/content-client`. Uses
+`@arcane/ui` for shared components.
 
 ## Repo Map
 
@@ -32,16 +32,26 @@ for shared components.
 
 - `pnpm dev` (from `apps/website/`)
 - `pnpm build`
+- `pnpm preview`
+- `pnpm deploy`
 - `pnpm lint`
 - `pnpm typecheck`
+
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove. Standing project rule. -->
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  non-obvious invariants, workarounds, or subtle control flow. Comment intent and the why —
+  not line-by-line mechanics.
 
 ## Constraints
 
 - No database — content-only app
 - No BigCommerce API calls
-- Must be edge-compatible (Cloudflare Pages)
+- Must be Cloudflare Workers/OpenNext compatible
 - Fetch all content via `@arcane/content-client` only
-- Environment: `NEXT_PUBLIC_CMS_URL`
+- Environment: `NEXT_PUBLIC_CMS_URL`, optional `NEXT_PUBLIC_SITE_URL`
 
 ## Task-Based Knowledge
 
@@ -50,7 +60,7 @@ for shared components.
 | Next.js App Router         | `../../knowledge/platform/nextjs-patterns.md`            |
 | CMS integration            | `../../knowledge/apps/cms.md`                            |
 | Content client package     | `../../knowledge/packages/content-client.md`             |
-| Cloudflare Pages deploy    | `../../knowledge/infra/cloudflare.md`                    |
+| Cloudflare Workers deploy  | `../../knowledge/infra/cloudflare.md`                    |
 | Caching strategy           | `../../knowledge/infra/caching.md`                    |
 | UI package                 | `../../knowledge/packages/ui.md`                         |
 

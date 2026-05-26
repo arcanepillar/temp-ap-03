@@ -1,5 +1,5 @@
 import { getStoreBillingIdentity, setStoreMerchantAccountUuid } from '@/lib/db';
-import { createHttpError } from '@/lib/http';
+import { createHttpError } from '@/lib/http-core';
 import { bigcommerceClient } from '@/lib/auth';
 
 interface BCStoreInformation {

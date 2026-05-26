@@ -1,10 +1,27 @@
-import { useEffect, useMemo, useState } from 'react';
+/**
+ * @module use-billing-state
+ * Consolidated billing page state derived from three SWR data sources:
+ * `useBillingStatus` (full billing/subscription details), `usePlan` (quota /
+ * channel metadata), and `useChannels` (all available channels from BC).
+ *
+ * Combines these into a single surface so neither the billing page nor any
+ * future compact billing surfaces need to independently combine these hooks.
+ * Handles selection reset logic (via the getDerivedState pattern) so the
+ * channel checkbox list always reflects the latest saved state when the
+ * consuming component opens or the plan changes.
+ */
+import { useMemo, useState } from 'react';
 import { useBillingStatus } from './use-billing-status';
 import { useChannels } from './use-channels';
 import { usePlan } from './use-plan';
 import { normalizeChannelIds } from '@/lib/utils';
 import type { PlanTier } from '@/types';
 
+/**
+ * Compares two sorted channel ID arrays for equality without allocating.
+ * Used during render to decide whether the proposed selection differs from
+ * the currently saved allowlist.
+ */
 const sameIds = (left: number[], right: number[]) =>
     left.length === right.length && left.every((value, index) => value === right[index]);
 
@@ -48,13 +65,15 @@ export function useBillingState({ isOpen }: Options = {}) {
         new Set(currentChannelIds),
     );
 
-    // Optional visibility gating keeps this hook reusable for future compact surfaces
-    // while the routed billing page continues to resync on every upstream change.
-    useEffect(() => {
+    const [prevCurrentChannelIds, setPrevCurrentChannelIds] = useState(currentChannelIds);
+    const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+    if (prevCurrentChannelIds !== currentChannelIds || prevIsOpen !== isOpen) {
+        setPrevCurrentChannelIds(currentChannelIds);
+        setPrevIsOpen(isOpen);
         if (isOpen === undefined || isOpen) {
             setSelectedChannels(new Set(currentChannelIds));
         }
-    }, [currentChannelIds, isOpen]);
+    }
 
     const proposedChannelIds = useMemo(
         () => normalizeChannelIds(Array.from(selectedChannels)),
@@ -83,7 +102,6 @@ export function useBillingState({ isOpen }: Options = {}) {
     const scheduledChangeNeedsCheckout = useMemo(() => {
         // Intentional: compares the effective date against the current wall-clock time.
         // Date.now() is safe here — it is a read-only snapshot, not a side effect.
-        // eslint-disable-next-line react-hooks/purity
         const now = Date.now();
         return Boolean(
             billing?.pendingChange &&
@@ -92,7 +110,7 @@ export function useBillingState({ isOpen }: Options = {}) {
                 billing.pendingChange.effectiveAt &&
                 new Date(billing.pendingChange.effectiveAt).getTime() <= now,
         );
-    }, [billing?.pendingChange]);
+    }, [billing]);
 
     const upgradeTarget: Exclude<PlanTier, 'free'> | null =
         tier === 'free'
@@ -103,6 +121,10 @@ export function useBillingState({ isOpen }: Options = {}) {
                 ? 'plus'
                 : null;
 
+    /**
+     * Toggles a single channel in the local selection set. Does not persist
+     * to the server — the caller must follow up with `saveActivatedChannels`.
+     */
     const toggleChannel = (id: number) => {
         setSelectedChannels((previous) => {
             const next = new Set(previous);

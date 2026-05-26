@@ -2,7 +2,7 @@
 
 - Scope: `workspace-shared`
 - Status: `active`
-- Last reviewed: `2026-04-29`
+- Last reviewed: `2026-05-05`
 
 ## Purpose
 
@@ -36,6 +36,7 @@ apps/<name>/
   app/page.tsx
   context/session.tsx
   lib/auth.ts
+  lib/platform.ts
   lib/security.ts
   proxy.ts
   app/api/auth/route.ts
@@ -76,11 +77,45 @@ Add a one-page app summary at `knowledge/apps/<name>.md` for cross-app context.
 
 1. Embedded shell and providers
 2. Auth/session lifecycle
-3. BC service wrappers
-4. First product slice
-5. Plan/billing if needed — see billing setup below
-6. History/logging if needed
-7. App-local deep-dive docs
+3. Platform API lifecycle sync
+4. BC service wrappers
+5. First product slice
+6. Plan/billing if needed — see billing setup below
+7. History/logging if needed
+8. App-local deep-dive docs
+
+## Platform API Lifecycle Sync
+
+Every BigCommerce app should register install/load/uninstall state through Platform API. The
+app-local database remains the operational source for the app, but Platform API owns cross-app
+store metadata and subscription snapshots.
+
+**Package and config setup:**
+
+1. Add `@arcane/platform-client` as a workspace dependency.
+2. Add `@arcane/platform-client` to `next.config.ts` `transpilePackages`.
+3. Add optional env vars to `.env.example` and app instructions:
+   - `PLATFORM_API_URL=http://localhost:4020`
+   - `PLATFORM_API_TOKEN=`
+
+**Files to create** (copy from `apps/duplicator/lib/platform.ts` and adjust):
+
+| File | What to copy | What to change |
+|---|---|---|
+| `lib/platform.ts` | Platform client factory, store-hash extraction, install/uninstall sync helpers | `APP_SLUG` and `APP_NAME` |
+
+**Route wiring:**
+
+1. In `app/api/auth/route.ts`, call `syncPlatformInstall(session, 'install')` after local `setSession(session)`.
+2. In `app/api/load/route.ts`, call `syncPlatformInstall(session, 'load')` after local `setSession(session)`.
+3. In `app/api/uninstall/route.ts`, call `syncPlatformUninstall(session)` after local uninstall cleanup.
+4. Keep Platform API failures non-fatal so BigCommerce lifecycle callbacks still succeed locally.
+
+**Backfill requirement:**
+
+Existing apps need a one-time script that reads app-local install and billing records and calls
+Platform API through `@arcane/platform-client`. Do not connect backfill scripts directly to the
+Platform DB.
 
 ## Billing Setup (if the app has paid plans)
 

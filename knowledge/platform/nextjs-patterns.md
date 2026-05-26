@@ -55,9 +55,12 @@ try {
 
 ## Documentation Conventions
 
-- Add concise TSDoc for exported services, hooks, utilities, and complex components.
-- Reserve inline comments for non-obvious boundaries, invariants, side effects, or workarounds.
-- Do not narrate line-by-line mechanics; comment the intent and the non-obvious constraint.
+- Add JSDoc/TSDoc to every exported function, hook, component, service, and utility explaining
+  what it does and why it exists (constraints, platform quirks, design decisions).
+- Inside function bodies, comment any logic that would surprise a reader — non-obvious
+  invariants, side effects, workarounds, or subtle control flow.
+- Skip comments only when the name and types make intent fully self-explanatory.
+- Comment intent and the why — not line-by-line mechanics. Do not remove this rule.
 
 ## Risks
 

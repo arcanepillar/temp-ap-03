@@ -1,3 +1,13 @@
+/**
+ * @module collections/Tags
+ *
+ * Flat tag vocabulary used for fine-grained content labelling on blog posts.
+ *
+ * Tags are simpler than categories — no description, no hierarchy. Like
+ * `Categories`, they have no draft lifecycle and are always publicly readable.
+ * The slug derives from the tag name and is used if the website ever builds
+ * tag-filtered listing pages.
+ */
 import type { CollectionConfig } from 'payload'
 
 import { authenticated, publicRead } from '../access/authenticated'
@@ -8,6 +18,7 @@ export const Tags: CollectionConfig = {
   access: {
     create: authenticated,
     delete: authenticated,
+    // Tags are always public — no draft state.
     read: publicRead,
     update: authenticated,
   },

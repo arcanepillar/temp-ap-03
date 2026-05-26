@@ -1,3 +1,18 @@
+/**
+ * Express application entry point for the BigCommerce Unified Billing test server.
+ *
+ * This server mimics the real BC Unified Billing GraphQL API so that the
+ * `duplicator` and `widgets` apps can exercise billing flows (checkout creation,
+ * subscription management, cancellation, webhooks) locally without a live BC
+ * sandbox account.
+ *
+ * Three background workers run on a 60-second interval:
+ * - Webhook retry worker: re-delivers failed webhook payloads with exponential backoff.
+ * - Lifecycle worker: processes trial expiry, deferred cancellations, and period renewals.
+ *
+ * Set `BC_UNIFIED_BILLING_API_URL=http://localhost:4010` in the consuming app to
+ * redirect all billing API calls here.
+ */
 import path from "node:path";
 
 import dotenv from "dotenv";
@@ -12,10 +27,15 @@ import { dispatchWebhookIfConfigured, sendBillingWebhook } from "./webhooks";
 
 dotenv.config();
 
+/** Reads a string env var, trimming whitespace and falling back to a default. */
 function getStringEnv(name: string, fallback: string): string {
   return process.env[name]?.trim() || fallback;
 }
 
+/**
+ * Reads a positive integer env var, falling back to a default when the
+ * variable is absent, non-numeric, or non-positive.
+ */
 function getNumberEnv(name: string, fallback: number): number {
   const raw = process.env[name];
   if (!raw) {
@@ -26,10 +46,23 @@ function getNumberEnv(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+/** Reads the CANCEL_MODE env var, defaulting to `period_end` if absent or unrecognized. */
 function getCancelModeEnv(): CancelMode {
   return process.env.CANCEL_MODE === "immediate" ? "immediate" : "period_end";
 }
 
+/**
+ * Starts a background interval that retries pending and failed webhook
+ * deliveries using exponential backoff.
+ *
+ * The retry schedule is managed by `markWebhookDeliveryAttempt`, which sets
+ * `nextAttemptAt` based on the attempt count. This worker simply checks for
+ * any deliveries whose `nextAttemptAt` has arrived and processes them.
+ * Errors per delivery are caught individually so a single bad target URL
+ * cannot stall the whole retry queue.
+ *
+ * @returns The interval handle; clear it on graceful shutdown.
+ */
 function startWebhookRetryWorker(store: StateStore): NodeJS.Timeout {
   return setInterval(async () => {
     const due = await store.listDueWebhookDeliveries().catch((error) => {
@@ -60,6 +93,18 @@ function startWebhookRetryWorker(store: StateStore): NodeJS.Timeout {
   }, 60_000);
 }
 
+/**
+ * Starts a background interval that processes time-based subscription lifecycle
+ * transitions: trial expiry (TRIALING → ACTIVE), deferred cancellations
+ * (cancelledAt reached → CANCELLED), and period renewals (currentPeriodEnd
+ * reached → advance currentPeriodEnd).
+ *
+ * After processing, a billing webhook is dispatched for each affected
+ * subscription so that the consuming app receives the same event-driven
+ * notification it would get from the real BC platform.
+ *
+ * @returns The interval handle; clear it on graceful shutdown.
+ */
 function startLifecycleWorker(store: StateStore, config: RuntimeConfig): NodeJS.Timeout {
   return setInterval(async () => {
     const changed = await store.processLifecycle().catch((error) => {
@@ -75,6 +120,14 @@ function startLifecycleWorker(store: StateStore, config: RuntimeConfig): NodeJS.
   }, 60_000);
 }
 
+/**
+ * Bootstraps the Express server: resolves config from env, initialises the
+ * Postgres-backed state store, registers all route handlers, starts the
+ * background workers, and binds to the configured port.
+ *
+ * SIGINT/SIGTERM both trigger a graceful shutdown that stops the workers,
+ * closes the HTTP server, and releases the DB pool before exiting.
+ */
 async function start(): Promise<void> {
   const port = getNumberEnv("PORT", 4010);
   const stateFile = path.resolve(
@@ -82,6 +135,9 @@ async function start(): Promise<void> {
     getStringEnv("STATE_FILE", "./data/state.json"),
   );
 
+  // cancelMode is mutable at runtime via POST /admin/cancel-mode, so it is
+  // kept in a local variable and accessed through the getCancelMode/setCancelMode
+  // closures on RuntimeConfig rather than being frozen into the config object.
   let cancelMode = getCancelModeEnv();
 
   const config: RuntimeConfig = {
@@ -92,8 +148,12 @@ async function start(): Promise<void> {
     stateFile,
     databaseUrl: process.env.DATABASE_URL,
     defaultPeriodDays: getNumberEnv("DEFAULT_PERIOD_DAYS", 30),
-    baseUrl: `http://localhost:${port}`,
+    // PUBLIC_URL overrides the default localhost base so that checkoutUrl values
+    // in responses point at the correct public origin (e.g. a Cloudflare tunnel).
+    baseUrl: getStringEnv("PUBLIC_URL", `http://localhost:${port}`),
     webhookTargetUrl: process.env.WEBHOOK_TARGET_URL,
+    // Accept CLIENT_SECRET as a fallback so that copying a .env from a BC app
+    // directory (which uses CLIENT_SECRET) works without renaming variables.
     webhookSigningSecret: process.env.WEBHOOK_SIGNING_SECRET ?? process.env.CLIENT_SECRET,
     trialRepeatPolicy: process.env.TRIAL_REPEAT_POLICY === "allow" ? "allow" : "block",
     getCancelMode: () => cancelMode,

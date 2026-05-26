@@ -54,11 +54,11 @@ This reduces runtime infrastructure pressure. The major engineering priorities a
 ## 3. High-level architecture
 
 ```txt
-arcaneandpillar.com
+arcanepillar.com
 │
 ├── Website
 │   ├── Next.js
-│   ├── Cloudflare Pages / Workers
+│   ├── Cloudflare Workers via OpenNext
 │   ├── Mostly static and cached
 │   └── Uses CMS + Platform API for safe public data
 │
@@ -105,7 +105,7 @@ The platform uses a single pnpm workspace monorepo.
 arcane-and-pillar/
 │
 ├── apps/
-│   ├── website/              # Next.js marketing/docs website — Cloudflare Pages
+│   ├── website/              # Next.js marketing/docs website — Cloudflare Workers/OpenNext
 │   ├── cms/                  # Payload CMS — Railway
 │   ├── duplicator/           # Page Duplicator BC app — Railway
 │   ├── widgets/              # Widget Templates BC app — Railway
@@ -181,7 +181,7 @@ apps/widget-provider imports apps/store-locator/lib/something
 
 | Area                             | Preferred host             | Reason                                                        |
 | -------------------------------- | -------------------------- | ------------------------------------------------------------- |
-| Marketing website                | Cloudflare Pages / Workers | Fast, cheap, globally cached                                  |
+| Marketing website                | Cloudflare Workers/OpenNext | Fast, globally cached, supports Next.js SSR/ISR content routes |
 | Payload CMS                      | Railway                    | Better Node/Payload/Postgres fit                              |
 | Platform API                     | Railway                    | Shared DB access, billing, installs, secure backend logic     |
 | Simple BigCommerce embedded apps | Cloudflare Workers / Pages | Low traffic, cheap, fast, D1-compatible                       |
@@ -205,7 +205,7 @@ Recommended stack:
 - Shared `@arcane/ui`
 - Shared `@arcane/content-client`
 - Shared `@arcane/platform-client` where safe public data is needed
-- Cloudflare Pages or Workers
+- Cloudflare Workers via OpenNext
 - MDX for docs/guides
 
 Website responsibilities:
@@ -311,10 +311,10 @@ Recommended response:
 ```json
 {
   "app": {},
-  "banners": [],
+  "banners": [{ "campaignKey": "cross_sell:widgets" }],
   "announcements": [],
   "faqs": [],
-  "promotions": [],
+  "promotions": [{ "campaignKey": "cross_sell:widgets" }],
   "supportLinks": [],
   "onboardingSteps": [],
   "featureFlags": {},
@@ -327,6 +327,10 @@ This endpoint is consumed by:
 - Website
 - BigCommerce app dashboards
 - Shared `@arcane/content-client`
+
+`campaignKey` is optional. Entries without it are public app content and can render without Platform
+API. Entries with it are targeted content and must only render after the app backend confirms the key
+is eligible through Platform API.
 
 Cache header:
 
@@ -374,6 +378,15 @@ Apps and the website should not connect directly to the shared Platform DB.
 - Usage summaries
 - Internal admin lookups
 
+Platform API is a control plane, not a runtime dependency for embedded app operation. Each app
+must keep the install/session, token, plan, billing intent, entitlement, and app-specific records
+it needs in its own database. Apps write local state first and sync Platform API second through an
+app-local outbox. If Platform API or the shared Platform DB is unavailable, app auth, billing
+enforcement, BigCommerce writes, and core UI must continue from the app-local database.
+
+Apps must not connect directly to the shared Platform DB. Browser code calls the app backend; the
+app backend calls Platform API with service-token auth, short timeouts, and safe fallbacks.
+
 ### Platform API route groups
 
 ```txt
@@ -410,6 +423,8 @@ GET  /app/subscription
 GET  /app/eligible-promotions
 GET  /app/banners
 POST /app/usage
+
+GET  /stores/:storeHash/context?currentApp=:appSlug
 
 POST /billing/webhook
 POST /internal/subscription/update
@@ -962,7 +977,14 @@ Rules:
 
 - CMS owns promo/banner content and copy.
 - Platform API owns eligibility logic when targeting depends on store/app/subscription data.
-- Apps render returned promos/banners.
+- App backends combine CMS app-content with Platform API `eligibleCampaignKeys`; browser code calls
+  only the app backend and receives renderable banners/promotions.
+- CMS entries without `campaignKey` are public app content and may render when Platform API is
+  unavailable.
+- CMS entries with `campaignKey` are targeted app content and are hidden unless
+  `eligibilityKnown=true` and the key is returned by Platform API.
+- Targeted app banners are hidden when Platform API eligibility is unavailable; do not infer
+  "missing app" from Platform API failure.
 - Do not leak private app-specific data into another app’s dashboard.
 
 ---
@@ -1010,13 +1032,13 @@ Shared embedded app shell:
 Typed SDK for the Payload CMS REST API. See `knowledge/packages/content-client.md` for full API shape.
 
 ```ts
-import { createContentClient } from '@arcane/content-client';
+import { createContentClient } from "@arcane/content-client";
 
 const cms = createContentClient({ baseUrl: process.env.NEXT_PUBLIC_CMS_URL! });
 
-const posts  = await cms.posts.find({ limit: 10 });
-const page   = await cms.pages.findBySlug('about');
-const docs   = await cms.docs.find({ category: 'getting-started' });
+const posts = await cms.posts.find({ limit: 10 });
+const page = await cms.pages.findBySlug("about");
+const docs = await cms.docs.find({ category: "getting-started" });
 ```
 
 Supports pagination, `depth`, typed errors, and `fetchOptions` passthrough for Next.js cache control.
@@ -1503,16 +1525,16 @@ Recommended root scripts:
   "scripts": {
     "dev:website": "pnpm --filter website dev",
     "dev:cms": "pnpm --filter cms dev",
-    "dev:platform-api": "pnpm --filter platform-api dev",
+    "dev:platform-api": "pnpm --filter @arcane/platform-api dev",
     "build": "pnpm -r build",
     "build:website": "pnpm --filter website build",
     "build:cms": "pnpm --filter cms build",
-    "build:platform-api": "pnpm --filter platform-api build",
+    "build:platform-api": "pnpm --filter @arcane/platform-api build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "deploy:website": "pnpm --filter website deploy",
     "deploy:cms": "pnpm --filter cms deploy",
-    "deploy:platform-api": "pnpm --filter platform-api deploy"
+    "deploy:platform-api": "pnpm --filter @arcane/platform-api deploy"
   }
 }
 ```

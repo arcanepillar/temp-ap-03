@@ -1,83 +1,63 @@
-import { CHANNEL_ADDON_RATE, PLAN_BASE_PRICES } from '../plan-enforcer';
+import {
+    centsToDollars,
+    classifyBillingChange as classifyCatalogBillingChange,
+    getChannelAddonPriceCents,
+    getPlan,
+    quoteBillingPlan,
+} from '@arcane/billing';
 import { normalizeChannelIds } from '@/lib/utils';
 import type { Plan } from '@/lib/generated/prisma/client';
 import type { BillingChangeKind, BillingQuote, PlanTier } from '@/types';
+import { duplicatorBillingCatalog } from '@/lib/billing/catalog';
 
 // ── Pricing ───────────────────────────────────────────────────────────────────
 
 export function getBasePlanPrice(tier: Exclude<PlanTier, 'free'>): number {
-    return PLAN_BASE_PRICES[tier];
+    return centsToDollars(getPlan(duplicatorBillingCatalog, tier)?.prices.MONTH?.amountCents ?? 0);
 }
 
 export function getAddonPricePerChannel(tier: Exclude<PlanTier, 'free'>): number {
-    return getBasePlanPrice(tier) * CHANNEL_ADDON_RATE;
+    const plan = getPlan(duplicatorBillingCatalog, tier);
+    return plan ? centsToDollars(getChannelAddonPriceCents(plan, 'MONTH')) : 0;
 }
 
 export function quotePlan(
     tier: Exclude<PlanTier, 'free'>,
     channelIds: number[],
 ): BillingQuote {
-    const normalizedChannelIds = normalizeChannelIds(channelIds);
-    const basePrice = getBasePlanPrice(tier);
-    const addonPricePerChannel = getAddonPricePerChannel(tier);
-    const extraChannels = Math.max(0, normalizedChannelIds.length - 1);
+    const quote = quoteBillingPlan(duplicatorBillingCatalog, { channelIds, planKey: tier });
 
     return {
-        addonPricePerChannel,
-        basePrice,
-        channelIds: normalizedChannelIds,
-        currencyCode: 'USD',
-        interval: 'MONTH',
-        monthlyTotal: basePrice + extraChannels * addonPricePerChannel,
-        tier,
+        addonPricePerChannel: centsToDollars(quote.addonPricePerChannelCents),
+        basePrice: centsToDollars(quote.basePriceCents),
+        channelIds: quote.channelIds,
+        currencyCode: quote.currencyCode,
+        interval: quote.interval,
+        monthlyTotal: centsToDollars(quote.totalCents),
+        providerProductLevel: quote.providerProductLevel,
+        tier: quote.planKey as Exclude<PlanTier, 'free'>,
+        trialDays: quote.trialDays,
     };
 }
-
-// ── Change classification ─────────────────────────────────────────────────────
-
-const TIER_RANK: Record<PlanTier, number> = {
-    free: 0,
-    starter: 1,
-    pro: 2,
-    plus: 3,
-};
 
 export function classifyBillingChange(
     currentPlan: Pick<Plan, 'activatedChannelIds' | 'channelCount' | 'subscriptionId' | 'tier'>,
     targetTier: PlanTier,
     targetChannelIds: number[],
 ): BillingChangeKind | null {
-    const normalizedTargetChannels = normalizeChannelIds(targetChannelIds);
-    const currentTier = (currentPlan.tier as PlanTier) ?? 'free';
-    const currentRank = TIER_RANK[currentTier] ?? 0;
-    const targetRank = TIER_RANK[targetTier] ?? 0;
-    const currentChannelCount =
-        currentTier === 'free'
-            ? 1
-            : currentPlan.activatedChannelIds.length > 0
-              ? currentPlan.activatedChannelIds.length
-              : currentPlan.channelCount;
-    const targetChannelCount = targetTier === 'free' ? 1 : normalizedTargetChannels.length;
+    return classifyCatalogBillingChange(
+        duplicatorBillingCatalog,
+        {
+            activatedChannelIds: currentPlan.activatedChannelIds,
+            channelCount: currentPlan.channelCount,
+            planKey: currentPlan.tier,
+            subscriptionId: currentPlan.subscriptionId,
+        },
+        targetTier,
+        normalizeChannelIds(targetChannelIds),
+    );
+}
 
-    if (!currentPlan.subscriptionId && targetTier !== 'free') {
-        return 'initial_purchase';
-    }
-
-    if (targetRank > currentRank) {
-        return 'upgrade';
-    }
-
-    if (targetRank < currentRank) {
-        return 'downgrade';
-    }
-
-    if (targetChannelCount > currentChannelCount) {
-        return 'add_channels';
-    }
-
-    if (targetChannelCount < currentChannelCount) {
-        return 'remove_channels';
-    }
-
-    return null;
+export function getCheckoutDescription(quote: BillingQuote): string {
+    return `${quote.tier} plan for ${quote.channelIds.length} channel${quote.channelIds.length === 1 ? '' : 's'}`;
 }

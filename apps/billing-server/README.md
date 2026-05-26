@@ -5,28 +5,28 @@ Local Express server that mimics the subset of BigCommerce Unified Billing Graph
 ## Requirements
 
 - Node 20+
-- npm
+- pnpm 10+
 - PostgreSQL
 
 ## Setup
 
 1. Copy the env template: `cp .env.example .env`
 2. Set `DATABASE_URL` to a dedicated local/test Postgres database.
-3. Install dependencies: `npm install`
-4. Apply migrations: `npm run db:migrate`
-5. Optional: import the old JSON state: `npm run db:import-state`
-6. Start the dev server: `npm run dev`
+3. Install dependencies from the repo root: `pnpm install`
+4. Apply migrations: `pnpm --filter @arcane/billing-server db:migrate`
+5. Optional: import the old JSON state: `pnpm --filter @arcane/billing-server db:import-state`
+6. Start the dev server: `pnpm dev:billing-server`
 
 The server defaults to `http://localhost:4010`.
 
 ## Scripts
 
-- `npm run dev` - run the server with `tsx`
-- `npm run build` - compile TypeScript to `dist`
-- `npm run start` - run the compiled server
-- `npm run db:migrate` - apply Prisma migrations
-- `npm run db:generate` - generate Prisma client files
-- `npm run db:import-state` - import `data/state.json` into Postgres
+- `pnpm dev` - run the server with `tsx` from `apps/billing-server`
+- `pnpm build` - compile TypeScript to `dist`
+- `pnpm start` - run the compiled server
+- `pnpm db:migrate` - apply Prisma migrations
+- `pnpm db:generate` - generate Prisma client files
+- `pnpm db:import-state` - import `data/state.json` into Postgres
 
 ## Dashboard
 

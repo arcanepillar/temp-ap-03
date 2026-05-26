@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-04-19`
-- Canonical sources: `app/api/bc/duplicate/route.ts`, `app/api/plan/route.ts`, `app/api/history/route.ts`, `app/api/restore/[id]/apply/route.ts`, `app/api/layouts/import/route.ts`, `lib/auth.ts`, `lib/db.ts`, `lib/security.ts`, `proxy.ts`
+- Last reviewed: `2026-05-16`
+- Canonical sources: `src/server/routes/**`, `src/server/session.ts`, `lib/auth.ts`, `lib/db.ts`, `lib/security.ts`
 
 ## Summary
 
@@ -17,7 +17,14 @@ model. The main trust boundary is still the authenticated server route.
   used successfully.
 - Paid plans enforce `activatedChannelIds` when present; one-channel paid plans can materialize
   that allowlist lazily on first successful use.
+- `TRIALING` billing status counts as paid access for all plan enforcement checks.
+- `PAST_DUE` billing status is mapped explicitly to restricted access and does not fall through
+  to a default paid tier.
+- Cross-channel duplication requests are rejected server-side — same-channel-only is enforced in
+  the duplicate route regardless of client input.
 - Destination page creation happens server-side after session validation.
+- Billing return URLs are replay-safe: completed or stale `BillingChange` records do not
+  re-apply billing state when the return URL is hit a second time.
 - Logout checks the trusted app origin before mutating session state.
 - Restore requires ownership of the `RestorePoint.storeHash`.
 - Layout import normalizes the uploaded regions server-side before publish.
@@ -26,7 +33,7 @@ model. The main trust boundary is still the authenticated server route.
 
 ## Trust Boundaries
 
-- `proxy.ts` is only an HTML-entry guard. It may reject stale or non-embedded launches before the
+- The Hono HTML gate is only an HTML-entry guard. It may reject stale or non-embedded launches before the
   app renders, but it is not an authorization layer.
 - Client UI can compose `selectedWidgets`, `finalRegions`, import payloads, and destination choices.
 - Server owns session validation, store identity, plan checks, channel checks, page creation,

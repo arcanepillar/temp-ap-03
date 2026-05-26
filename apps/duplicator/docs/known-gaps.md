@@ -3,7 +3,7 @@
 - Scope: `app-specific`
 - Status: `active`
 - Last reviewed: `2026-04-17`
-- Canonical sources: `docs/ai/progress/current-task.md`, `app/components/page-duplicator/`
+- Canonical sources: `docs/ai/progress/current-task.md`, `src/client/components/page-duplicator/`
 
 ## Product Limitations
 

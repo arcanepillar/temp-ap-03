@@ -1,0 +1,215 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// BigCommerce user identities are global across stores.
+model User {
+  id       Int     @id @default(autoincrement())
+  userId   Int     @unique
+  email    String
+  username String?
+}
+
+/// Store-scoped install state keyed by BigCommerce store hash.
+model Store {
+  id                  Int             @id @default(autoincrement())
+  storeHash           String          @unique @db.VarChar(10)
+  accessToken         String?
+  scope               String?
+  adminId             Int?
+  merchantAccountUuid String?
+  uninstalledAt       DateTime?
+  plan                Plan?
+  billingChanges      BillingChange[]
+}
+
+/// Billing and entitlement state is one-to-one with a store. Survives uninstall/reinstall cycles.
+model Plan {
+  id               Int       @id @default(autoincrement())
+  storeHash        String    @unique
+  tier             String    @default("free")
+  channelCount     Int       @default(1)
+  /// Free-plan channel lock: set to the first channel used. Null means not yet used.
+  lockedChannelId      Int?
+  /// Paid-plan explicit channel allowlist. Empty means not yet configured.
+  activatedChannelIds  Int[]
+  billingStatus    String    @default("active")
+  subscriptionId   String?
+  billingInterval  String?
+  currencyCode     String?
+  priceCents       Int?
+  providerProductLevel String?
+  catalogVersion   String?
+  reconciliationStatus String?
+  entitlementsJson Json?
+  trialEndsAt      DateTime?
+  currentPeriodEnd DateTime?
+  cancelScheduledAt DateTime?
+  lastTrialReminderSentAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store            Store     @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+}
+
+/// Durable record of billing intents and their eventual checkout/cancellation outcomes.
+model BillingChange {
+  id                   Int       @id @default(autoincrement())
+  storeHash            String    @db.VarChar(10)
+  kind                 String
+  status               String
+  targetTier           String?
+  targetChannelIds     Int[]
+  quotedAmount         Decimal   @db.Decimal(10, 2)
+  currencyCode         String    @default("USD")
+  billingInterval      String    @default("MONTH")
+  targetSubscriptionId String?
+  checkoutId           String?
+  checkoutUrl          String?
+  redirectNonce        String    @unique
+  effectiveAt          DateTime?
+  completedAt          DateTime?
+  failureReason        String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  store                Store     @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+
+  @@index([storeHash, status, createdAt])
+}
+
+/// Join table that authorizes which BC users can act within which stores.
+model StoreUser {
+  id        Int     @id @default(autoincrement())
+  userId    Int
+  storeHash String  @db.VarChar(10)
+  isAdmin   Boolean @default(false)
+
+  @@unique([userId, storeHash])
+}
+
+// ── Merchant Widget Templates ─────────────────────────────────────────────────
+
+/// Merchant-created widget templates. Current published template content lives in BC;
+/// this row stores ownership, UUID, display metadata, and sync state.
+model MerchantWidgetTemplate {
+  id             Int      @id @default(autoincrement())
+  storeHash      String
+  bcTemplateUuid String
+  name           String
+  description    String?
+  thumbnailUrl   String?
+  lastKnownVersion Float?
+  lastKnownHash    String?
+  lastSyncedAt     DateTime?
+  archivedAt       DateTime?
+  isActive       Boolean  @default(true)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  placements     WidgetPlacement[]
+  versions       MerchantWidgetVersion[]
+
+  @@unique([storeHash, bcTemplateUuid])
+  @@index([storeHash])
+}
+
+/// Plan-retained snapshots captured on publish so paid tiers can show history and roll back.
+/// BigCommerce remains the source of truth for the current widget body; snapshots are an app
+/// history/audit feature and are pruned according to the active plan.
+model MerchantWidgetVersion {
+  id                       Int      @id @default(autoincrement())
+  merchantWidgetTemplateId Int
+  storeHash                String
+  versionNumber            Int
+  source                   String   @default("publish")
+  name                     String
+  description              String?
+  templateHtml             String   @db.Text
+  templateCss              String?  @db.Text
+  templateJs               String?  @db.Text
+  storefrontApiQuery       String?  @db.Text
+  schema                   Json?
+  contentHash              String
+  createdByUserId          Int?
+  createdAt                DateTime @default(now())
+
+  template                 MerchantWidgetTemplate @relation(fields: [merchantWidgetTemplateId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantWidgetTemplateId, versionNumber])
+  @@index([storeHash, createdAt])
+}
+
+/// A live widget placement in a BC page region for a merchant-created template.
+model WidgetPlacement {
+  id                       Int                     @id @default(autoincrement())
+  storeHash                String
+  channelId                Int
+  /// BC template file identifying the page type, e.g. "pages/home".
+  pageTemplate             String
+  /// Entity id for entity pages (product id, category id, etc.). Null for non-entity pages.
+  entityId                 String?
+  regionName               String
+  sortOrder                Int                     @default(0)
+  /// Merchant-assigned label for identification in the placements list.
+  label                    String?
+  /// Per-placement settings stored for future editor/import workflows.
+  overrideJson             Json?
+  /// BC placement UUID returned after successful placement via the Widgets API.
+  bcPlacementUuid          String?
+
+  merchantWidgetTemplateId Int
+
+  merchantTemplate         MerchantWidgetTemplate @relation(fields: [merchantWidgetTemplateId], references: [id], onDelete: Cascade)
+
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+
+  @@index([storeHash, channelId, pageTemplate, entityId])
+}
+
+
+/// Feature usage events for rollup reporting to Platform API.
+/// Rows older than 90 days are pruned by the daily rollup cron job.
+model AppEvent {
+  id           String   @id @default(cuid())
+  storeHash    String
+  appSlug      String
+  eventType    String
+  eventVersion Int      @default(1)
+  planTier     String?
+  requestId    String?
+  metadata     Json?
+  occurredAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  @@index([storeHash, occurredAt])
+  @@index([eventType, occurredAt])
+  @@index([requestId])
+}
+
+/// App-local outbox for optional Platform API synchronization.
+/// Core app flows write local state first, then enqueue these events for
+/// best-effort delivery to the shared Platform DB through Platform API.
+model PlatformSyncEvent {
+  id            String    @id @default(cuid())
+  eventType     String
+  payload       Json
+  status        String    @default("pending")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  deliveredAt   DateTime?
+  lastError     String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([eventType, createdAt])
+  @@index([deliveredAt])
+}

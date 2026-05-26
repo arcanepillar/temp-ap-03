@@ -1,13 +1,36 @@
+/**
+ * Admin route handlers for the BigCommerce Unified Billing test server.
+ *
+ * Exposes two surfaces:
+ * 1. **Dashboard** — `GET /admin/dashboard` renders an HTML page showing all
+ *    checkouts, subscriptions, webhook deliveries, and audit events. Each row
+ *    has action buttons to drive lifecycle transitions manually (approve,
+ *    abandon, expire, set status, send webhook, etc.).
+ * 2. **API** — The remaining routes (`/admin/state`, `/admin/reset`,
+ *    `/admin/subscriptions/seed`, etc.) accept JSON and are used by automated
+ *    tests that need to manipulate server state programmatically without going
+ *    through the GraphQL endpoint.
+ *
+ * None of these routes require authentication — the admin surface is
+ * intentionally open because this server only runs locally and never in
+ * production.
+ */
 import { Router } from "express";
 
 import { StateStore } from "../state";
 import { CancelMode, RuntimeConfig, SeedSubscriptionInput, SubscriptionStatus } from "../types";
 import { createBillingWebhookPayload, dispatchWebhookIfConfigured, sendBillingWebhook } from "../webhooks";
 
+/** Type guard: returns true when `value` is a non-null, non-array object. */
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Validates and narrows the request body for the seed-subscription endpoint.
+ * Returns null when required fields are missing or have wrong types so the
+ * route can respond with a 400 rather than storing corrupt data.
+ */
 function parseSeedSubscriptionInput(value: unknown): SeedSubscriptionInput | null {
   if (!isObject(value)) {
     return null;
@@ -42,10 +65,12 @@ function parseSeedSubscriptionInput(value: unknown): SeedSubscriptionInput | nul
   return value as unknown as SeedSubscriptionInput;
 }
 
+/** Type guard for the two supported cancel modes. */
 function isCancelMode(value: unknown): value is CancelMode {
   return value === "immediate" || value === "period_end";
 }
 
+/** Type guard for the five valid subscription status values. */
 function isSubscriptionStatus(value: unknown): value is SubscriptionStatus {
   return (
     value === "ACTIVE" ||
@@ -56,6 +81,11 @@ function isSubscriptionStatus(value: unknown): value is SubscriptionStatus {
   );
 }
 
+/**
+ * Escapes a value for safe inclusion in HTML attribute values and text nodes.
+ * Accepts `unknown` so it can be called directly on raw DB values without
+ * intermediate casts.
+ */
 function escapeHtml(value: unknown): string {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -65,10 +95,16 @@ function escapeHtml(value: unknown): string {
     .replaceAll("'", "&#39;");
 }
 
+/** Pretty-prints a JSON value and HTML-escapes it for rendering in a `<pre>` block. */
 function formatJson(value: unknown): string {
   return escapeHtml(JSON.stringify(value ?? null, null, 2));
 }
 
+/**
+ * Renders a small HTML form whose submit triggers a POST to `action`.
+ * Using a form rather than a link ensures the action is a state-mutating POST,
+ * which matches the route handler expectations and prevents browser prefetch.
+ */
 function renderActionButton(
   action: string,
   label: string,
@@ -79,10 +115,26 @@ function renderActionButton(
   </form>`;
 }
 
+/**
+ * URL-encodes an ID for safe interpolation into a path segment.
+ * BC IDs contain `/` characters (`bc/account/checkout/…`) which would be
+ * misinterpreted as path separators without encoding.
+ */
 function pathId(value: string): string {
   return encodeURIComponent(value);
 }
 
+/**
+ * Renders the full admin dashboard HTML page.
+ *
+ * All user-controlled values are passed through `escapeHtml` before
+ * interpolation to prevent XSS — even though this is a local dev tool, it's
+ * good practice given that payloads often contain developer-supplied strings.
+ *
+ * The dashboard is intentionally self-contained (inline CSS, no external
+ * dependencies) so it works without a network connection and can't break due
+ * to CDN unavailability during local development.
+ */
 function renderDashboard(
   state: Awaited<ReturnType<StateStore["getDashboardState"]>>,
   config: RuntimeConfig,
@@ -259,6 +311,22 @@ function renderDashboard(
 </html>`;
 }
 
+/**
+ * Creates and returns the Express Router for all `/admin/*` routes.
+ *
+ * Route summary:
+ * - `GET  /admin/dashboard`                          — HTML dashboard
+ * - `GET  /admin/state`                              — JSON state dump
+ * - `POST /admin/reset`                              — wipe all data
+ * - `POST /admin/subscriptions/seed`                 — inject a subscription
+ * - `POST /admin/checkouts/:checkoutId/approve`      — approve a checkout
+ * - `POST /admin/checkouts/:checkoutId/abandon`      — abandon a checkout
+ * - `POST /admin/checkouts/:checkoutId/expire`       — expire a checkout
+ * - `POST /admin/subscriptions/:subscriptionId/status`    — force-set status
+ * - `POST /admin/subscriptions/:subscriptionId/webhook`   — manually send webhook
+ * - `POST /admin/subscriptions/:subscriptionId/dates`     — edit lifecycle dates
+ * - `POST /admin/cancel-mode`                        — toggle cancel mode
+ */
 export function createAdminRouter(
   store: StateStore,
   config: RuntimeConfig,

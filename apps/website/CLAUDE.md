@@ -5,9 +5,9 @@
 
 ## App Summary
 
-Arcane & Pillar marketing website. Deployed to Cloudflare Pages. Pulls content from the CMS
-(`apps/cms/`) via `@arcane/content-client`. No database — content-only. Hosts product marketing
-pages, blog, documentation, and guides for all BigCommerce apps.
+Arcane & Pillar marketing website. Deployed to Cloudflare Workers through OpenNext. Pulls content
+from the CMS (`apps/cms/`) via `@arcane/content-client`. No database — content-only. Hosts product
+marketing pages, blog, documentation, and guides for all BigCommerce apps.
 
 ## Repo Map
 
@@ -21,9 +21,19 @@ pages, blog, documentation, and guides for all BigCommerce apps.
 pnpm dev:website              # from repo root
 cd apps/website && pnpm dev   # from app dir
 pnpm build
+pnpm preview
+pnpm deploy
 pnpm lint
 pnpm typecheck
 ```
+
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove. Standing project rule. -->
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  non-obvious invariants, workarounds, or subtle control flow. Comment intent and the why —
+  not line-by-line mechanics.
 
 ## Conventions
 
@@ -31,7 +41,7 @@ pnpm typecheck
 - Fetch all content via `@arcane/content-client` — never hand-roll CMS API calls.
 - No database access — this app is content-only.
 - Use `@arcane/ui` for shared design-system components.
-- Deployed to Cloudflare Pages — avoid Node.js-only APIs; use edge-compatible patterns.
+- Deployed to Cloudflare Workers/OpenNext — keep runtime behavior compatible with workerd.
 - No BigCommerce API calls — website only links to app install pages.
 
 ## Dependencies
@@ -42,6 +52,7 @@ pnpm typecheck
 ## Environment Variables
 
 - `NEXT_PUBLIC_CMS_URL` — base URL of the CMS (required for content fetching)
+- `NEXT_PUBLIC_SITE_URL` — public website URL for metadata and sitemap (optional locally)
 
 ## Task-Based Knowledge (load only what applies)
 
@@ -50,7 +61,7 @@ pnpm typecheck
 | Next.js App Router         | `../../knowledge/platform/nextjs-patterns.md`            |
 | CMS integration            | `../../knowledge/apps/cms.md`                            |
 | Content client package     | `../../knowledge/packages/content-client.md`             |
-| Cloudflare Pages deploy    | `../../knowledge/infra/cloudflare.md`                    |
+| Cloudflare Workers deploy  | `../../knowledge/infra/cloudflare.md`                    |
 | Caching strategy           | `../../knowledge/infra/caching.md`                    |
 | UI package                 | `../../knowledge/packages/ui.md`                         |
 

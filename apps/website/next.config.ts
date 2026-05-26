@@ -1,7 +1,13 @@
 import type { NextConfig } from "next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
+  transpilePackages: ["@arcane/ui", "@arcane/content-client"],
 };
+
+if (process.argv.includes("dev")) {
+  initOpenNextCloudflareForDev();
+}
 
 export default nextConfig;

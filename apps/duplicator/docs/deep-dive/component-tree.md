@@ -3,17 +3,17 @@
 - Scope: `app-specific`
 - Status: `active`
 - Last reviewed: `2026-04-19`
-- Canonical sources: `app/layout.tsx`, `app/page.tsx`, `app/(features)/**`, `app/components/**`, `context/**`
+- Canonical sources: `src/client/main.tsx`, `src/client/App.tsx`, `src/client/features/**`, `src/client/components/**`, `context/**`
 
 ## Route Tree
 
 ```text
-app/layout.tsx
+src/client/main.tsx
 └── SessionProvider
     └── AppShellProvider
-        ├── app/page.tsx
+        ├── src/client/App.tsx
         │   └── FeatureHome
-        └── app/(features)/layout.tsx
+        └── src/client/features/layout.tsx
             ├── AppHeader
             ├── AppNav
             └── feature page

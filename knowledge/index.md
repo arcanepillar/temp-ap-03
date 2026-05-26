@@ -59,11 +59,20 @@ Cross-app context — read when decisions affect multiple apps or when integrati
 - [apps/duplicator.md](./apps/duplicator.md) — Page Duplicator app: features, data model, billing
 - [apps/widgets.md](./apps/widgets.md) — Widget Templates app: features, admin panel, billing
 - [apps/billing-server.md](./apps/billing-server.md) — Local BC billing test server: capabilities, usage
+- [apps/platform-api.md](./apps/platform-api.md) — Platform API: shared store/install/subscription gateway
 
 ## Package Docs
 
 - [packages/content-client.md](./packages/content-client.md) — @arcane/content-client API
 - [packages/ui.md](./packages/ui.md) — @arcane/ui component library
+- [packages/app-shell.md](./packages/app-shell.md) — shared embedded app shell state
+- [packages/bigcommerce-auth.md](./packages/bigcommerce-auth.md) — BigCommerce auth/session helpers
+- [packages/billing.md](./packages/billing.md) — shared app billing catalogs, quote math, entitlements, and channel policy helpers
+- [packages/bigcommerce-billing.md](./packages/bigcommerce-billing.md) — Unified Billing client helpers
+- [packages/embed.md](./packages/embed.md) — embedded iframe/cookie/proxy helpers
+- [packages/platform-db.md](./packages/platform-db.md) — shared Platform API Prisma schema/client
+- [packages/platform-client.md](./packages/platform-client.md) — typed client for Platform API app calls
+- [packages/template-builder.md](./packages/template-builder.md) — shared Widgets/Widget Creator template authoring UI and helpers
 - [packages/planned.md](./packages/planned.md) — planned shared packages and extraction criteria
 
 ## Decisions
@@ -72,6 +81,8 @@ Cross-app context — read when decisions affect multiple apps or when integrati
 - [decisions/0001-documentation-knowledge-split.md](./decisions/0001-documentation-knowledge-split.md)
 - [decisions/0002-parent-shared-knowledge-root.md](./decisions/0002-parent-shared-knowledge-root.md)
 - [decisions/0003-monorepo-migration.md](./decisions/0003-monorepo-migration.md) — move to pnpm monorepo
+- [decisions/0004-platform-api.md](./decisions/0004-platform-api.md) — proposed Platform API
+- [decisions/0005-cms-revalidation.md](./decisions/0005-cms-revalidation.md) — proposed CMS on-demand revalidation
 
 ## Ownership Rules
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '@/src/server/app';
 
 const {
     assertPlanCoversChannelMock,
@@ -33,7 +34,7 @@ const {
 }));
 
 vi.mock('@/lib/auth', () => ({
-    getSession: getSessionMock,
+    getSessionFromRequest: getSessionMock,
 }));
 
 vi.mock('@/lib/db', () => ({
@@ -59,10 +60,10 @@ vi.mock('@/lib/services/bigcommerce-content', () => ({
     publishPageWidgets: publishPageWidgetsMock,
 }));
 
-import { POST as duplicatePost } from '@/app/api/bc/duplicate/route';
+vi.mock('@/lib/events', () => ({ recordEvent: vi.fn() }));
 
 const makeRequest = (body: unknown) =>
-    new Request('http://localhost/api/bc/duplicate', {
+    createApp({ appSlug: 'duplicator' }).request('/api/bc/duplicate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -96,7 +97,7 @@ describe('duplicate route', () => {
     });
 
     it('rejects cross-channel duplication requests', async () => {
-        const response = await duplicatePost(makeRequest({
+        const response = await makeRequest({
             channelId: 1,
             destChannelId: 2,
             sourceTemplate: 'pages/page',
@@ -105,7 +106,7 @@ describe('duplicate route', () => {
             destEntityId: '34',
             mode: 'full',
             mergeStrategy: 'overwrite',
-        }) as never);
+        });
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({
@@ -116,7 +117,7 @@ describe('duplicate route', () => {
     });
 
     it('creates and publishes new pages in the selected channel only', async () => {
-        const response = await duplicatePost(makeRequest({
+        const response = await makeRequest({
             channelId: 7,
             sourceTemplate: 'pages/page',
             sourceEntityId: '12',
@@ -129,7 +130,7 @@ describe('duplicate route', () => {
             },
             mode: 'full',
             mergeStrategy: 'overwrite',
-        }) as never);
+        });
 
         expect(response.status).toBe(200);
         await expect(response.json()).resolves.toEqual({

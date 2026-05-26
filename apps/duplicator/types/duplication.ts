@@ -24,6 +24,8 @@ export interface DuplicateRequest {
   mergeStrategy: 'overwrite' | 'merge' | 'smart';
   /** When true, copies meta_title, meta_description, and search_keywords from the source page. */
   copySeo?: boolean;
+  /** Reserved for future cross-channel duplication. Currently rejected by the route if it differs from channelId. */
+  destChannelId?: number | null;
 }
 
 // Generalized selection — carries either a WidgetNode or a LayoutNode

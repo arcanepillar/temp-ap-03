@@ -1,23 +1,34 @@
 {
-  "name": "website",
+  "name": "@arcane/website",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "pnpm": ">=10"
+  },
   "scripts": {
+    "predev": "rm -rf .next",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "deploy": "echo Deploy from Cloudflare Pages",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "lint": "eslint",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@arcane/content-client": "workspace:*",
+    "@arcane/error-reporter": "workspace:*",
+    "@arcane/ui": "workspace:*",
+    "@sentry/cloudflare": "^9",
     "next": "16.2.4",
     "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "@arcane/ui": "workspace:*",
-    "@arcane/content-client": "workspace:*"
+    "react-dom": "19.2.4"
   },
   "devDependencies": {
+    "@arcane/eslint-config": "workspace:*",
+    "@opennextjs/cloudflare": "^1.19.5",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -25,6 +36,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.87.0"
   }
 }

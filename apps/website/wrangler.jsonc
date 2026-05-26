@@ -1,0 +1,49 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "arcane-and-pillar-website",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-04-30",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "arcane-and-pillar-website"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "NEXT_INC_CACHE_R2_BUCKET",
+      "bucket_name": "arcane-website-next-cache"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "NEXT_CACHE_DO_QUEUE",
+        "class_name": "DOQueueHandler"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["DOQueueHandler"]
+    }
+  ],
+  "d1_databases": [
+    {
+      // Replace <d1-database-id> with the real ID after running:
+      //   wrangler d1 create arcane-website-next-tags
+      "binding": "NEXT_TAG_CACHE_D1",
+      "database_name": "arcane-website-next-tags",
+      "database_id": "ba91b757-eec3-4512-acf7-3a6e20ed4aaa"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

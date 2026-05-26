@@ -1,3 +1,16 @@
+/**
+ * @module collections/Posts
+ *
+ * Blog posts rendered on the website at `/blog/[slug]`.
+ *
+ * The `excerpt` field is used for post cards in the blog index and homepage
+ * previews. The full `content` (Lexical rich text) is rendered only on the
+ * individual post page.
+ *
+ * `author`, `category`, and `tags` are all optional relationships — posts do
+ * not require taxonomy metadata to be published. The website does not currently
+ * render filtered taxonomy views, but the fields are available for future use.
+ */
 import type { CollectionConfig } from 'payload'
 
 import { authenticated, publishedOrAuthenticated } from '../access/authenticated'
@@ -26,6 +39,7 @@ export const Posts: CollectionConfig = {
     },
     slugField(),
     {
+      // Short summary shown in blog card listings and as Open Graph description fallback.
       name: 'excerpt',
       type: 'textarea',
     },
@@ -35,6 +49,7 @@ export const Posts: CollectionConfig = {
       required: true,
     },
     {
+      // Optional — not all posts have a named author; omit for company announcements.
       name: 'author',
       type: 'relationship',
       relationTo: 'users',

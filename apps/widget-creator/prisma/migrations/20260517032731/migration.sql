@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "MerchantWidgetVersion_merchantWidgetTemplateId_versionNumber_ke" RENAME TO "MerchantWidgetVersion_merchantWidgetTemplateId_versionNumbe_key";

@@ -3,12 +3,26 @@
   "version": "1.0.0",
   "description": "",
   "private": true,
-  "main": "src/index.ts",
-  "types": "src/index.ts",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "scripts": {
-    "test": "vitest run"
+    "build": "tsc --project tsconfig.json",
+    "prepublishOnly": "pnpm build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "pnpm": ">=10"
   },
   "devDependencies": {
+    "typescript": "^5",
     "vitest": "4.0.18"
   },
   "keywords": [],

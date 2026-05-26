@@ -3,7 +3,7 @@
 - Scope: `app-specific`
 - Status: `active`
 - Last reviewed: `2026-04-16`
-- Canonical sources: `app/api/billing/**`, `lib/services/billing/**`, `lib/db.ts`, `docs/ai/progress/current-task.md`
+- Canonical sources: `src/server/routes/billing/**`, `lib/services/billing/**`, `lib/db.ts`, `docs/ai/progress/current-task.md`
 
 ## Preconditions
 

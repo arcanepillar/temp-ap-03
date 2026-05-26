@@ -1,3 +1,15 @@
+/**
+ * @module collections/AppFeaturePages
+ *
+ * Long-form feature documentation pages for individual app capabilities.
+ *
+ * Each document belongs to a specific `app` (relationship) and is surfaced on the
+ * website at `/apps/[appSlug]/features/[featureSlug]`. Editors can group related
+ * pages using `featureCategory` and control display order with the `order` field.
+ *
+ * Block-based content (`contentBlocks`) allows editors to mix rich text, CTAs, and
+ * feature lists without requiring developer changes for each page layout.
+ */
 import type { CollectionConfig } from 'payload'
 
 import { authenticated, publishedOrAuthenticated } from '../access/authenticated'
@@ -11,6 +23,7 @@ export const AppFeaturePages: CollectionConfig = {
   access: {
     create: authenticated,
     delete: authenticated,
+    // Unauthenticated requests see only published pages; admins see all states.
     read: publishedOrAuthenticated,
     update: authenticated,
   },
@@ -25,6 +38,7 @@ export const AppFeaturePages: CollectionConfig = {
       type: 'text',
       required: true,
     },
+    // Slug auto-derives from title via the beforeValidate hook; indexed for fast lookups.
     slugField(),
     {
       name: 'app',
@@ -32,6 +46,7 @@ export const AppFeaturePages: CollectionConfig = {
       admin: {
         position: 'sidebar',
       },
+      // Indexed because every read query filters by app ID.
       index: true,
       relationTo: 'apps',
       required: true,
@@ -51,6 +66,7 @@ export const AppFeaturePages: CollectionConfig = {
       admin: {
         position: 'sidebar',
       },
+      // Indexed to allow efficient filtering by category on the app detail page.
       index: true,
     },
     {

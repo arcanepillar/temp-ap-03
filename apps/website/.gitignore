@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.open-next/
 /out/
 
 # production
@@ -35,6 +36,10 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# cloudflare
+.dev.vars
+.wrangler
 
 # typescript
 *.tsbuildinfo

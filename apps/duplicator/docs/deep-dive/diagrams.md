@@ -9,12 +9,12 @@
 
 ```mermaid
 flowchart LR
-    Browser[Browser in BC admin iframe] --> Proxy[proxy.ts]
+    Browser[Browser in BC admin iframe] --> Proxy[the Hono HTML gate]
     Proxy --> App[Feature routes / app pages]
     App --> Session[SessionProvider]
     App --> Shell[AppShellProvider]
     App --> SWR[SWR hooks]
-    SWR --> API[app/api/**]
+    SWR --> API[src/server/routes/**]
     API --> Auth[getSession()]
     API --> Dup[duplication services]
     API --> Bill[billing services]

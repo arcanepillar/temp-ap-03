@@ -82,7 +82,8 @@ When a subscription is cancelled or the store has no active subscription, `data.
 **Field notes:**
 - `store_hash` — raw store hash (not namespaced)
 - `status` — uppercase enum (`ACTIVE`, `CANCELLED`, `TRIALING`, `EXPIRED`); normalize to lowercase for local `billingStatus`
-- `plan_id` — the `productLevel` string set when creating the subscription; map to internal tier via `BC_PLAN_ID_*` env vars
+- `plan_id` — the `productLevel` string set when creating the subscription; resolve through the
+  app billing catalog, with optional `BC_PLAN_ID_*` aliases for provider-specific values
 - `trial_ends_at` — only present on `TRIALING` subscriptions; null otherwise
 - `channel_count` — number of channels in the subscription; the app uses this as a hint but owns the actual channel allowlist
 
@@ -137,6 +138,10 @@ the checkout return route hasn't been hit yet). In that case:
 | `webhook` | Verify payload, run idempotent plan reconciliation |
 | `status` | Expose current plan, billing dates, pending changes, and pricing |
 
+The `cancel` route must be idempotent for stores that are already on the free plan with no active
+subscription. If the client accidentally submits a free-plan cancellation in that state, return a
+successful no-op response and do not create a `BillingChange` or call BigCommerce.
+
 ## Reconciliation Notes
 
 - Webhook reconciliation and checkout-return reconciliation should share one plan-sync path.
@@ -147,13 +152,40 @@ the checkout return route hasn't been hit yet). In that case:
 
 ## Default Pricing Model
 
-- Keep plan pricing in code or config, not in ad hoc UI constants.
-- If channels add cost, calculate them centrally.
-- Map external BC plan IDs to internal app plan tiers through `BC_PLAN_ID_*` env vars.
+- Keep plan pricing in app-owned TypeScript billing manifests consumed by `@arcane/billing`, not in
+  ad hoc UI constants.
+- Store and calculate prices in integer cents. App route wrappers may convert to dollar values only
+  at the BigCommerce Unified Billing API boundary.
+- If channels add cost, calculate base price and channel add-ons through shared quote helpers.
+- Plan keys are app-defined strings. Do not add new workspace-wide tier enums for billing logic.
+- App manifests define the BigCommerce `providerProductLevel` for each plan. `BC_PLAN_ID_*` env
+  vars may override provider aliases for existing commercial levels; when unset, manifests use the
+  plan key as the provider product level.
+- Empty provider product levels resolve to free. Unknown non-empty provider product levels should
+  fail closed to free access and set reconciliation metadata for follow-up.
+
+## Uninstall-Safe Billing Retention
+
+`Plan` and `BillingChange` rows survive store uninstall. Apps must NOT delete them on the uninstall
+webhook because:
+
+1. The merchant's billing commitment with BigCommerce persists past app removal.
+2. If the merchant reinstalls, the existing plan row allows seamless plan recovery without a new checkout.
+3. Reconciliation code must tolerate stores that have a billing record but no current access token.
+
+**Billing status semantics:**
+- `TRIALING` — counts as paid access; treat the same as `ACTIVE` for entitlement checks.
+- `PAST_DUE` — restrict access to free-tier features; do not delete the plan row.
+- `suspended` / `CANCELLED` — restrict to free tier; retain the row for reconciliation and reinstatement.
+
+**Replay safety:** Checkout return URLs must be idempotent. If the `BillingChange` status is already
+`completed`, redirect back to the app as a success without re-syncing subscription state. If the
+status is anything other than `pending_checkout`, redirect to abandoned.
 
 ## Risks
 
-- Missing plan-id config can silently mis-map stores back to a default tier.
+- Unknown provider product levels fail closed to free; monitor reconciliation metadata so legitimate
+  BigCommerce plan aliases are added to the correct app manifest or environment.
 - Plan enforcement must remain server-side even when the UI already gates actions.
 - Scheduled changes require durable local state because they outlive one browser session.
 - Uninstall may revoke access while durable billing records remain, so reconciliation must tolerate

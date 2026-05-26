@@ -1,0 +1,44 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "paths": {
+      "@/*": ["./*"],
+      "@arcane/template-builder": ["../../packages/template-builder/src/index.ts"],
+      "@arcane/template-builder/code-editor": ["../../packages/template-builder/src/shared/code-editor.tsx"],
+      "@arcane/template-builder/field-editor-dialog": ["../../packages/template-builder/src/schema-builder/field-editor-dialog.tsx"],
+      "@arcane/template-builder/schema-builder": ["../../packages/template-builder/src/schema-builder/schema-builder.tsx"],
+      "@arcane/template-builder/schema-builder/types": ["../../packages/template-builder/src/schema-builder/types.ts"],
+      "@arcane/template-builder/schema-builder/utils": ["../../packages/template-builder/src/schema-builder/utils.ts"],
+      "@arcane/template-builder/template-authoring": ["../../packages/template-builder/src/template-authoring.ts"],
+      "@arcane/template-builder/template-authoring-tools": ["../../packages/template-builder/src/shared/template-authoring-tools.tsx"],
+      "@arcane/template-builder/template-code-panel": ["../../packages/template-builder/src/shared/template-code-panel.tsx"],
+      "@arcane/template-builder/template-editor-autocomplete": ["../../packages/template-builder/src/shared/template-editor-autocomplete.ts"],
+      "@arcane/template-builder/template-editor-utils": ["../../packages/template-builder/src/shared/template-editor-utils.ts"],
+      "@arcane/template-builder/template-version": ["../../packages/template-builder/src/template-version.ts"],
+      "@arcane/template-builder/template-variables": ["../../packages/template-builder/src/schema-builder/template-variables.tsx"],
+      "@codemirror/*": ["./node_modules/@codemirror/*"],
+      "@dnd-kit/*": ["./node_modules/@dnd-kit/*"],
+      "@uiw/react-codemirror": ["./node_modules/@uiw/react-codemirror"],
+      "lucide-react": ["./node_modules/lucide-react"],
+      "sonner": ["./node_modules/sonner"]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "**/*.mts"
+  ],
+  "exclude": ["node_modules"]
+}

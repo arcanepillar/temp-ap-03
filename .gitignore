@@ -29,6 +29,7 @@ test.env
 # Cloudflare / Vercel / Railway
 .dev.vars
 .wrangler
+.open-next
 .vercel
 .railway
 

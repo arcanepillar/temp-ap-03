@@ -1,0 +1,49 @@
+{
+  "name": "@arcane/error-reporter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./next-server": {
+      "types": "./dist/next-server.d.ts",
+      "default": "./dist/next-server.js"
+    },
+    "./next-client": {
+      "types": "./dist/next-client.d.ts",
+      "default": "./dist/next-client.js"
+    },
+    "./cloudflare": {
+      "types": "./dist/cloudflare.d.ts",
+      "default": "./dist/cloudflare.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "prepublishOnly": "pnpm build",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "pnpm": ">=10"
+  },
+  "peerDependencies": {
+    "@sentry/cloudflare": "^9",
+    "@sentry/nextjs": "^9",
+    "@sentry/node": "^9"
+  },
+  "peerDependenciesMeta": {
+    "@sentry/cloudflare": { "optional": true },
+    "@sentry/nextjs": { "optional": true },
+    "@sentry/node": { "optional": true }
+  },
+  "devDependencies": {
+    "@sentry/cloudflare": "^9",
+    "@sentry/nextjs": "^9",
+    "@sentry/node": "^9",
+    "@types/node": "^20",
+    "typescript": "^5.9.3"
+  }
+}

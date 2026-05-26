@@ -1,8 +1,24 @@
+/**
+ * @module lib/db
+ * All Prisma persistence helpers for the Duplicator app.
+ *
+ * Organised into four sections:
+ * 1. `db` object — install/session operations that satisfy the `@arcane/bigcommerce-auth` `Db`
+ *    interface (setUser, setStore, setStoreUser, etc.)
+ * 2. Plan helpers — free-tier quota counters, channel locking, paid-plan channel allowlists
+ * 3. Duplication log helpers — append-only audit trail for copy and restore operations
+ * 4. Billing helpers — BillingChange lifecycle (create, checkout, complete, abandon, fail),
+ *    plan billing-state sync, and restore-point management
+ *
+ * All access tokens are encrypted at rest via `encryptAccessToken` before writing and
+ * decrypted on read via `decryptAccessToken`. Never store or return a raw BC access token.
+ */
 import prisma from './prisma';
 import { decryptAccessToken, encryptAccessToken } from './encryption';
 import { normalizeChannelIds } from './utils';
 import { Db, SessionProps, CreateDuplicationLog } from '../types';
-import type { BillingChange, Plan, DuplicationLog, RestorePoint, Prisma } from '@/lib/generated/prisma/client';
+import { Prisma } from '@/lib/generated/prisma/client';
+import type { BillingChange, Plan, DuplicationLog, RestorePoint } from '@/lib/generated/prisma/client';
 
 /**
  * Persistence helpers for install/load/session state plus plan and duplication-log
@@ -294,6 +310,7 @@ export async function setStoreMerchantAccountUuid(
 }
 
 export async function createBillingChange(data: {
+    billingInterval?: string;
     currencyCode?: string;
     effectiveAt?: Date | null;
     kind: string;
@@ -307,7 +324,7 @@ export async function createBillingChange(data: {
 }): Promise<BillingChange> {
     return prisma.billingChange.create({
         data: {
-            billingInterval: 'MONTH',
+            billingInterval: data.billingInterval ?? 'MONTH',
             currencyCode: data.currencyCode ?? 'USD',
             effectiveAt: data.effectiveAt ?? null,
             kind: data.kind,
@@ -491,10 +508,17 @@ export async function updatePlanBillingState(
     storeHash: string,
     data: {
         activatedChannelIds?: number[];
+        billingInterval?: string | null;
         billingStatus?: string;
         cancelScheduledAt?: Date | null;
+        catalogVersion?: string | null;
         channelCount?: number;
+        currencyCode?: string | null;
         currentPeriodEnd?: Date | null;
+        entitlementsJson?: Prisma.InputJsonValue | null;
+        priceCents?: number | null;
+        providerProductLevel?: string | null;
+        reconciliationStatus?: string | null;
         subscriptionId?: string | null;
         tier?: string;
         trialEndsAt?: Date | null;
@@ -505,10 +529,19 @@ export async function updatePlanBillingState(
     if (data.activatedChannelIds !== undefined) {
         update.activatedChannelIds = normalizeChannelIds(data.activatedChannelIds);
     }
+    if (data.billingInterval !== undefined) update.billingInterval = data.billingInterval;
     if (data.billingStatus !== undefined) update.billingStatus = data.billingStatus;
     if (data.cancelScheduledAt !== undefined) update.cancelScheduledAt = data.cancelScheduledAt;
+    if (data.catalogVersion !== undefined) update.catalogVersion = data.catalogVersion;
     if (data.channelCount !== undefined) update.channelCount = data.channelCount;
+    if (data.currencyCode !== undefined) update.currencyCode = data.currencyCode;
     if (data.currentPeriodEnd !== undefined) update.currentPeriodEnd = data.currentPeriodEnd;
+    if (data.entitlementsJson !== undefined) {
+        update.entitlementsJson = data.entitlementsJson === null ? Prisma.JsonNull : data.entitlementsJson;
+    }
+    if (data.priceCents !== undefined) update.priceCents = data.priceCents;
+    if (data.providerProductLevel !== undefined) update.providerProductLevel = data.providerProductLevel;
+    if (data.reconciliationStatus !== undefined) update.reconciliationStatus = data.reconciliationStatus;
     if (data.subscriptionId !== undefined) update.subscriptionId = data.subscriptionId;
     if (data.tier !== undefined) update.tier = data.tier;
     if (data.trialEndsAt !== undefined) update.trialEndsAt = data.trialEndsAt;

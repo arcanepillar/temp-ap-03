@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '@/src/server/app';
 
 const { getBCVerifyMock, syncPlanFromWebhookPayloadMock } = vi.hoisted(() => ({
     getBCVerifyMock: vi.fn(),
@@ -13,10 +14,8 @@ vi.mock('@/lib/services/billing/reconcile', () => ({
     syncPlanFromWebhookPayload: syncPlanFromWebhookPayloadMock,
 }));
 
-import { POST } from '@/app/api/billing/webhook/route';
-
 const makeRequest = (body: unknown) =>
-    new Request('http://localhost/api/billing/webhook', {
+    createApp({ appSlug: 'duplicator' }).request('/api/billing/webhook', {
         body: JSON.stringify(body),
         headers: { 'Content-Type': 'application/json' },
         method: 'POST',
@@ -50,7 +49,7 @@ describe('billing webhook route', () => {
         });
         syncPlanFromWebhookPayloadMock.mockResolvedValue({ storeHash: 'abc123' });
 
-        const response = await POST(makeRequest({ signed_payload_jwt: 'signed-jwt' }) as never);
+        const response = await makeRequest({ signed_payload_jwt: 'signed-jwt' });
 
         expect(response.status).toBe(200);
         await expect(response.json()).resolves.toEqual({ received: true });
@@ -66,7 +65,7 @@ describe('billing webhook route', () => {
     });
 
     it('returns 400 when the signed payload is missing', async () => {
-        const response = await POST(makeRequest({}) as never);
+        const response = await makeRequest({});
 
         expect(response.status).toBe(400);
         await expect(response.json()).resolves.toEqual({

@@ -8,7 +8,7 @@
 ## Route-Based Feature App Instead Of One Screen
 
 Decision:
-- use feature routes under `app/(features)/` plus a feature-home landing route
+- use feature routes under `src/client/features/` plus a feature-home landing route
 
 Why:
 - the app stopped being just one duplication form
@@ -18,10 +18,10 @@ Tradeoff:
 - more route wiring and cross-route state management
 - much clearer composition and lower per-page complexity
 
-## `proxy.ts` As UX Gate, Not Security Boundary
+## the Hono HTML gate As UX Gate, Not Security Boundary
 
 Decision:
-- keep a lightweight HTML-entry check in `proxy.ts`
+- keep a lightweight HTML-entry check in the Hono HTML gate
 - do strict auth only in APIs
 
 Why:

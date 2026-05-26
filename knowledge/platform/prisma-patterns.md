@@ -27,6 +27,8 @@ history in this workspace.
 - `BillingChange` or equivalent pending-billing-intent model
 - app-specific audit logs
 - app-specific restore/snapshot/history models as needed
+- app-local outbox tables, such as `PlatformSyncEvent`, for optional Platform API sync that must
+  not block app runtime behavior
 
 ## Persistence Patterns
 

@@ -1,21 +1,29 @@
 # App Summary: Duplicator (Page Duplicator)
 
 - App name: `duplicator`
-- Package name: `duplicator` (private, previously `page-duplicator`)
+- Package name: `@arcane/duplicator` (private, previously `page-duplicator`)
 - Location: `apps/duplicator/`
 - Deployed: Railway
-- Framework: Next.js 16 App Router
-- Status: active
+- Framework: Hono on Node.js + Vite React SPA
+- Status: active — Hono runtime cut over; manual embedded BigCommerce smoke still pending
+- Hono/Vite migration state (2026-05-16): default `dev`, `build`, and `start` scripts now run the
+  Hono/Vite runtime. The Hono server has native lifecycle, billing, plan, platform context, and common
+  BigCommerce content route groups, plus native history, restore, layout import/export, main
+  duplicate execution, and internal cron/outbox routes. Legacy App Router API files, Next config,
+  Next proxy, Next instrumentation, and Next runtime dependencies have been removed from this app.
+  The Vite SPA entrypoint routes to the existing Duplicator React screens for the documented UI
+  paths. `build` still runs Prisma generate/migrate before the Vite client/server build.
 
 ## Purpose
 
-Embedded BigCommerce admin app. Merchants duplicate pages, widgets, and layouts within their
-store or across channels. Core workflow: select source → configure options → execute duplication
-→ view history → restore or compare. Monetized via BigCommerce Unified Billing.
+Embedded BigCommerce admin app. Merchants duplicate pages, widgets, and layouts within the
+selected channel. Core workflow: select source → configure options → execute duplication → view
+history → restore or compare. Cross-channel duplication is currently rejected server-side and kept
+only as deferred historical documentation. Monetized via BigCommerce Unified Billing.
 
 ## Feature Areas
 
-- Page duplication (single, multi-page, cross-channel)
+- Page duplication (single and multi-page, same-channel only)
 - Widget editor and rearrangement
 - Layout duplication
 - Snapshot history and restore
@@ -32,8 +40,10 @@ store or across channels. Core workflow: select source → configure options →
 
 - BC OAuth install/load/uninstall flows in `lib/auth.ts`
 - Session cookie: `bc_app_session`
-- Embed gating via `proxy.ts` (not `middleware.ts`)
+- Embed gating via Hono HTML-entry middleware
 - Access tokens encrypted before storage
+- Install/load/uninstall lifecycle syncs to Platform API when `PLATFORM_API_URL` and
+  `PLATFORM_API_TOKEN` are set; failures are non-fatal.
 
 ## Integration Points
 
@@ -42,6 +52,7 @@ store or across channels. Core workflow: select source → configure options →
 | BigCommerce admin        | Embedded iframe via BC app framework             |
 | BC Pages / Widgets API   | Server-side via BC REST API                     |
 | BC Unified Billing       | GraphQL via `BC_UNIFIED_BILLING_API_URL`         |
+| Platform API             | Server-side lifecycle sync via `@arcane/platform-client` |
 | billing-server (dev)     | Points `BC_UNIFIED_BILLING_API_URL` at localhost |
 | Railway                  | App + Postgres deployed as Railway services      |
 
@@ -51,20 +62,27 @@ Required: `CLIENT_ID`, `CLIENT_SECRET`, `AUTH_CALLBACK`, `JWT_KEY`, `TOKEN_ENCRY
 
 Optional: `API_URL`, `LOGIN_URL`, `BIGCOMMERCE_FRAME_ANCESTORS`, `BC_PLAN_ID_STARTER`,
 `BC_PLAN_ID_PRO`, `BC_PLAN_ID_PLUS`, `BC_APPLICATION_ID`, `BC_PARTNER_ACCOUNT_UUID`,
-`BC_ACCOUNT_API_TOKEN`, `BC_UNIFIED_BILLING_API_URL`, `ENFORCE_EMBED_CHECK`
+`BC_ACCOUNT_API_TOKEN`, `BC_UNIFIED_BILLING_API_URL`, `ENFORCE_EMBED_CHECK`,
+`PLATFORM_API_URL`, `PLATFORM_API_TOKEN`
 
 ## Commands
 
 ```bash
 cd apps/duplicator
-npm run dev
-npm run lint
-npm run test
-npm run test:coverage
-npm run build        # runs prisma migrate deploy then next build
+pnpm dev
+pnpm lint
+pnpm test
+pnpm test:coverage
+pnpm typecheck
+pnpm build        # runs prisma migrate deploy then Vite client/server build
+pnpm dev:hono     # alias for the Hono/Vite dev server
+pnpm build:hono   # Vite client/server build without Prisma migration deploy
+pnpm start:hono   # alias for the compiled Hono server
+pnpm smoke:hono   # starts compiled Hono server, runs local smoke checks, then stops it
+pnpm preflight:hono # validates embedded Hono smoke env/tunnel prerequisites
 ```
 
-Note: `npm run build` is side-effectful (runs DB migrations). Use `npm run lint` for light validation.
+Note: `pnpm build` is side-effectful (runs DB migrations). Use `pnpm lint` for light validation.
 
 ## Docs
 

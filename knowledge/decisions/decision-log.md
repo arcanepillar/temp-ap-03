@@ -29,3 +29,7 @@ for every app or when a new cross-app pattern is introduced.
 - [0001-documentation-knowledge-split.md](./0001-documentation-knowledge-split.md)
 - [0002-parent-shared-knowledge-root.md](./0002-parent-shared-knowledge-root.md)
 - [0003-monorepo-migration.md](./0003-monorepo-migration.md)
+- [0004-platform-api.md](./0004-platform-api.md)
+- [0005-cms-revalidation.md](./0005-cms-revalidation.md)
+- [0006-notifications.md](./0006-notifications.md)
+- [0007-hono-vite-embedded-apps.md](./0007-hono-vite-embedded-apps.md)

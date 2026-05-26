@@ -1,7 +1,7 @@
 # App Summary: Billing Server
 
 - App name: `billing-server`
-- Package name: `billing-server` (private)
+- Package name: `@arcane/billing-server` (private)
 - Location: `apps/billing-server/`
 - Deployed: local dev only (not deployed to production)
 - Framework: Node.js / Express with GraphQL
@@ -15,7 +15,7 @@ the real BigCommerce sandbox. Developers point `BC_UNIFIED_BILLING_API_URL` at t
 
 ## Capabilities
 
-- GraphQL endpoint at `/graphql` mimicking BC Unified Billing mutations/queries
+- GraphQL endpoint at `/accounts/:partnerAccountUuid/graphql` mimicking BC Unified Billing mutations/queries
 - `CreateCheckout`, `FetchCheckout`, `ListSubscriptions` operations
 - Namespaced IDs (`bc/account/scope/`, `bc/account/product/`, etc.)
 - Checkout URL format matching real BC: `?checkoutId={UUID-only}`
@@ -31,14 +31,15 @@ the real BigCommerce sandbox. Developers point `BC_UNIFIED_BILLING_API_URL` at t
 ## How To Use
 
 ```bash
-cd apps/billing-server
-npm run dev          # starts on port 4010 by default
+pnpm dev:billing-server   # starts on port 4010 by default
 ```
 
 In BC app `.env`:
 ```
-BC_UNIFIED_BILLING_API_URL=http://localhost:4010/graphql
+BC_UNIFIED_BILLING_API_URL=http://localhost:4010
 ```
+
+The shared billing client normalizes this origin to `/accounts/{partnerAccountUuid}/graphql`.
 
 ## Reference
 

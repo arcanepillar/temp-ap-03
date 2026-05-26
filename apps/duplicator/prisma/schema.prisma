@@ -46,9 +46,17 @@ model Plan {
   activatedChannelIds  Int[]
   billingStatus    String    @default("active")
   subscriptionId   String?
+  billingInterval  String?
+  currencyCode     String?
+  priceCents       Int?
+  providerProductLevel String?
+  catalogVersion   String?
+  reconciliationStatus String?
+  entitlementsJson Json?
   trialEndsAt      DateTime?
   currentPeriodEnd DateTime?
   cancelScheduledAt DateTime?
+  lastTrialReminderSentAt DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -132,4 +140,43 @@ model StoreUser {
   isAdmin   Boolean @default(false)
 
   @@unique([userId, storeHash])
+}
+
+/// Feature usage events for rollup reporting to Platform API.
+/// Rows older than 90 days are pruned by the daily rollup cron job.
+model AppEvent {
+  id           String   @id @default(cuid())
+  storeHash    String
+  appSlug      String
+  eventType    String
+  eventVersion Int      @default(1)
+  planTier     String?
+  requestId    String?
+  metadata     Json?
+  occurredAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  @@index([storeHash, occurredAt])
+  @@index([eventType, occurredAt])
+  @@index([requestId])
+}
+
+/// App-local outbox for optional Platform API synchronization.
+/// Core app flows write local state first, then enqueue these events for
+/// best-effort delivery to the shared Platform DB through Platform API.
+model PlatformSyncEvent {
+  id            String    @id @default(cuid())
+  eventType     String
+  payload       Json
+  status        String    @default("pending")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  deliveredAt   DateTime?
+  lastError     String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([eventType, createdAt])
+  @@index([deliveredAt])
 }

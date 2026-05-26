@@ -7,8 +7,8 @@
 
 ## `PageDuplicator` Is Not The Current Entry Route
 
-`app/components/page-duplicator/page-duplicator.tsx` still exists, but `/` now renders
-`FeatureHome`, and feature routes render through `app/(features)/layout.tsx`.
+`src/client/components/page-duplicator/page-duplicator.tsx` still exists, but `/` now renders
+`FeatureHome`, and feature routes render through `src/client/features/layout.tsx`.
 
 Do not assume that file is the active top-level composition.
 
@@ -19,7 +19,7 @@ the store context in internal links.
 
 If a new route drops `context`, refresh and deep-link behavior can break in ways that look random.
 
-## `proxy.ts` Does Not Secure APIs
+## the Hono HTML gate Does Not Secure APIs
 
 It only protects HTML entry points. Always reason about authorization in `getSession()`.
 

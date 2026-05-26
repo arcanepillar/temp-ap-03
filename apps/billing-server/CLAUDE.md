@@ -14,26 +14,38 @@ phases are complete (see `PLAN.md`).
 - `src/` — all source code
 - `src/server.ts` — Express app entry, lifecycle worker setup
 - `src/graphql.ts` — GraphQL resolvers (CreateCheckout, FetchCheckout, ListSubscriptions)
-- `src/state.ts` — in-memory + SQLite state store, all business logic
+- `src/state.ts` — Postgres-backed state store and billing business logic
 - `src/types.ts` — type definitions
 - `src/webhooks.ts` — webhook dispatch helper
 - `src/routes/` — HTTP route handlers (admin dashboard, checkout flow, admin API)
-- `prisma/` — SQLite schema for local persistence
-- `data/` — SQLite DB files
+- `prisma/` — Postgres schema for local persistence
+- `data/` — optional JSON state import source for backward compatibility
 - `examples/` — example requests
 
 ## Commands
 
 ```bash
+pnpm dev:billing-server       # from repo root
 cd apps/billing-server
-npm run dev          # starts on port 4010
-npm run build
+pnpm dev              # starts on port 4010
+pnpm build
+pnpm typecheck
 ```
 
 To use from a BC app, set:
 ```
-BC_UNIFIED_BILLING_API_URL=http://localhost:4010/graphql
+BC_UNIFIED_BILLING_API_URL=http://localhost:4010
 ```
+
+The shared billing client normalizes this origin to `/accounts/{partnerAccountUuid}/graphql`.
+
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove. Standing project rule. -->
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  non-obvious invariants, workarounds, or subtle control flow. Comment intent and the why —
+  not line-by-line mechanics.
 
 ## Conventions
 

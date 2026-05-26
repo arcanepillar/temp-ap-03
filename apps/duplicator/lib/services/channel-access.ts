@@ -1,7 +1,8 @@
 import type { Plan } from '@/lib/generated/prisma/client';
 import { getOrCreatePlan } from '@/lib/db';
-import { createHttpError } from '@/lib/http';
+import { createHttpError } from '@/lib/http-core';
 import { listChannels } from './bigcommerce-content';
+import { filterEligibleBillableChannels } from '@arcane/billing';
 
 const getFallbackCoveredChannelIds = async (
     accessToken: string,
@@ -9,13 +10,16 @@ const getFallbackCoveredChannelIds = async (
     channelCount: number,
 ) => {
     const channels = await listChannels(accessToken, storeHash);
-    return channels.slice(0, Math.max(1, channelCount)).map((channel) => channel.id);
+    return filterEligibleBillableChannels(channels)
+        .sort((a, b) => a.id - b.id)
+        .slice(0, Math.max(1, channelCount))
+        .map((channel) => channel.id);
 };
 
 /**
  * Server-side channel enforcement mirrors the client selector: explicit activated
- * channels win; otherwise paid plans fall back to the first `channelCount` store
- * channels until the merchant saves a specific allowlist.
+ * channels win; otherwise legacy paid plans fall back to a deterministic set of
+ * eligible channels until the merchant saves a specific allowlist.
  */
 export async function assertPlanCoversChannel(
     accessToken: string,

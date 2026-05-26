@@ -15,19 +15,13 @@ code shape, the boundaries are stable, and extraction reduces real duplication.
 
 ## Candidates
 
-### `@arcane/bigcommerce-auth`
+### Extracted 2026-04-30
 
-- **What:** BC OAuth install/load/uninstall flows, session helpers, `getSession()`, token encryption
-- **Why:** `duplicator` and `widgets` both implement identical `lib/auth.ts`, `lib/security.ts`
-- **Blocks:** Confirm env var shapes and cookie names are identical across both apps before extracting
-- **When:** Once the above is confirmed — the code pattern is stable, only the config alignment needs checking
-
-### `@arcane/bigcommerce-billing`
-
-- **What:** Typed GraphQL client for BC Unified Billing API (CreateCheckout, ListSubscriptions, etc.)
-- **Why:** Both BC apps use the same billing flow; `billing-server` can serve as the spec
-- **Blocks:** BC billing API spec must be finalized in `knowledge/bigcommerce/unified-billing-api.md`
-- **When:** After billing is live in both apps and the API shape is confirmed stable
+- `@arcane/bigcommerce-auth` — BC OAuth/session factory plus token encryption helpers.
+- `@arcane/embed` — embedded cookie helpers, trust checks, and `proxy.ts` factory.
+- `@arcane/bigcommerce-billing` — portable Unified Billing GraphQL client and subscription mapping helpers.
+- `@arcane/app-shell` — shared channel/plan shell state provider.
+- `@arcane/ui` — common duplicated shadcn primitives consumed through app-local wrappers.
 
 ### `@arcane/platform-db`
 
@@ -36,19 +30,24 @@ code shape, the boundaries are stable, and extraction reduces real duplication.
 - **Blocks:** Platform DB schema must be designed and agreed on (see `knowledge/architecture.md`)
 - **When:** When the platform DB is created and at least one app uses it
 
+**Action items (T1-1, T1-3):**
+- [x] Approve `knowledge/decisions/0004-platform-api.md` schema design (T3-4)
+- [x] Create `apps/platform-api/` service skeleton (T1-2)
+- [x] Create `packages/platform-db/` with shared Prisma schema and generated client
+- [ ] Wire `@arcane/duplicator` to write install records to platform DB on install
+- [ ] Wire `@arcane/widgets` to write install records to platform DB on install
+
 ### `@arcane/platform-client`
 
 - **What:** Typed HTTP client for the Platform API (store lookup, billing status, cross-app intelligence)
 - **Why:** All BC apps will query the Platform API for store context and subscription state
-- **Blocks:** Platform API must be designed and built first
-- **When:** When Platform API is live and at least two apps consume it
+- **Status:** Implemented. Duplicator and Widgets lifecycle sync is wired; cross-app context reads remain pending.
 
-### `@arcane/embed`
-
-- **What:** `proxy.ts` embed gating logic, iframe trust validation, frame-ancestor header helpers
-- **Why:** Identical `proxy.ts` exists in `duplicator` and `widgets`
-- **Blocks:** Same as `@arcane/bigcommerce-auth` — verify env var shapes align
-- **When:** Can extract alongside `@arcane/bigcommerce-auth`
+**Action items (T1-2):**
+- [x] Approve `knowledge/decisions/0004-platform-api.md` (T3-4)
+- [x] Implement `apps/platform-api/` endpoints with persistence: `GET /stores/:hash` and `GET /stores/:hash/subscription`
+- [x] Create `packages/platform-client/` with typed fetch wrapper
+- [x] Add `@arcane/platform-client` to `@arcane/duplicator` and `@arcane/widgets`
 
 ---
 
@@ -56,4 +55,27 @@ code shape, the boundaries are stable, and extraction reduces real duplication.
 
 - **App-specific billing plan IDs** — different per app, not shared
 - **Prisma schemas** — each BC app has its own operational DB; only the platform DB is shared
-- **Admin auth** — `widgets` has an admin panel; `duplicator` does not; not a cross-app pattern yet
+- **Admin auth** (T3-5) — `widgets` has `lib/admin-auth.ts`; `duplicator` has no admin panel.
+  Extract to `@arcane/admin-auth` only when a second app needs an admin gate (extraction criteria:
+  two consumers with the same interface).
+
+---
+
+## Package Quality Improvements
+
+### Build Pipeline (T2-1)
+
+All packages currently point `main`/`types` at TypeScript source. See
+[`knowledge/platform/tooling.md`](../platform/tooling.md) for the full checklist.
+
+- [x] `@arcane/bigcommerce-auth` — add `dist/` compiled output
+- [x] `@arcane/bigcommerce-billing` — add `dist/` compiled output
+- [x] `@arcane/embed` — add `dist/` compiled output
+- [x] `@arcane/app-shell` — add `dist/` compiled output
+- [x] `@arcane/ui` — add `dist/` compiled output
+- [x] `@arcane/content-client` — add `dist/` compiled output
+
+### Test Coverage (T2-4)
+
+- [x] `@arcane/app-shell` — added coverage for channel ID parsing from URL params,
+  plan state propagation to child components, and re-render behavior on channel change

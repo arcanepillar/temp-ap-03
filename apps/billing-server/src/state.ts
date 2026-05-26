@@ -1,3 +1,20 @@
+/**
+ * Postgres-backed state store for the BigCommerce Unified Billing test server.
+ *
+ * `StateStore` is the single source of truth for all billing state: checkouts,
+ * subscriptions, webhook deliveries, and audit events. Every mutation goes
+ * through a transaction to maintain consistency (e.g. creating a checkout and
+ * its event log entry atomically).
+ *
+ * The class is intentionally structured as a thin data-access layer — all
+ * business logic (ID generation, status transitions, period calculations) lives
+ * here rather than in the route handlers, so it can be exercised by unit tests
+ * without spinning up an HTTP server.
+ *
+ * IDs are stored as raw values (without the `bc/account/…` namespace prefix).
+ * The GraphQL layer in `graphql.ts` adds namespace prefixes on the way out and
+ * strips them on the way in.
+ */
 import { randomUUID } from "node:crypto";
 
 import { Pool, PoolClient } from "pg";
@@ -13,12 +30,19 @@ import {
   WebhookDeliveryRecord,
 } from "./types";
 
+/** Union of pool and single-client so transactional and non-transactional helpers share one type. */
 type DbClient = Pool | PoolClient;
 
+/** Returns a new Date offset from `base` by the given number of whole days. */
 function addDays(base: Date, days: number): Date {
   return new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
 }
 
+/**
+ * Converts a DB value to an ISO 8601 string, or null when absent.
+ * Postgres drivers return Date objects for timestamp columns; the string branch
+ * handles values that have already been serialized (e.g. from JSON blobs).
+ */
 function toIso(value: Date | string | null | undefined): string | null {
   if (!value) {
     return null;
@@ -27,10 +51,20 @@ function toIso(value: Date | string | null | undefined): string | null {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
+/**
+ * Like `toIso` but always returns a string, falling back to the current
+ * timestamp. Used for non-nullable fields that should never be absent in a
+ * well-formed row.
+ */
 function requireIso(value: Date | string): string {
   return toIso(value) ?? new Date().toISOString();
 }
 
+/**
+ * Coerces a DB money value to a string.
+ * Postgres NUMERIC columns come back as strings from the driver, but the
+ * older file-based state format stored them as numbers — handle both.
+ */
 function moneyToString(value: unknown): string {
   if (typeof value === "number") {
     return String(value);
@@ -39,6 +73,11 @@ function moneyToString(value: unknown): string {
   return typeof value === "string" ? value : "0";
 }
 
+/**
+ * Guards against unknown status values in DB rows, defaulting to ACTIVE.
+ * This prevents the server from crashing if the DB contains a status value
+ * that was valid in a previous schema version but has since been removed.
+ */
 function normalizeStatus(value: unknown): SubscriptionRecord["status"] {
   if (
     value === "ACTIVE" ||
@@ -53,6 +92,11 @@ function normalizeStatus(value: unknown): SubscriptionRecord["status"] {
   return "ACTIVE";
 }
 
+/**
+ * Guards against unknown checkout status values, defaulting to PENDING.
+ * COMPLETE and COMPLETED are both accepted because the real BC API has used
+ * both spellings; either is treated as a completed checkout.
+ */
 function normalizeCheckoutStatus(value: unknown): CheckoutRecord["status"] {
   if (
     value === "PENDING" ||
@@ -67,20 +111,33 @@ function normalizeCheckoutStatus(value: unknown): CheckoutRecord["status"] {
   return "PENDING";
 }
 
+/**
+ * Generates a globally-namespaced checkout ID matching the real BC format.
+ * The bare UUID is used as the `checkoutId` query param in the checkout URL.
+ */
 function makeCheckoutId(): string {
   return `bc/account/checkout/${randomUUID()}`;
 }
 
+/** Generates a globally-namespaced subscription ID matching the real BC format. */
 function makeSubscriptionId(): string {
   return `bc/account/subscription/${randomUUID()}`;
 }
 
+/**
+ * Encodes a pagination cursor for a subscription as a base64url string.
+ *
+ * The cursor encodes `[updatedAtMs, id]` — a composite sort key that matches
+ * the ORDER BY clause used in `listSubscriptions`. This ensures that cursors
+ * remain stable even if `updatedAt` collides across multiple rows.
+ */
 function encodeCursor(subscription: SubscriptionRecord): string {
   return Buffer.from(
     JSON.stringify([new Date(subscription.updatedAt).getTime(), subscription.id]),
   ).toString("base64url");
 }
 
+/** Maps a raw Postgres result row to a typed `CheckoutRecord`. */
 function checkoutFromRow(row: Record<string, unknown>): CheckoutRecord {
   return {
     id: String(row.id),
@@ -107,6 +164,13 @@ function checkoutFromRow(row: Record<string, unknown>): CheckoutRecord {
   };
 }
 
+/**
+ * Maps a raw Postgres result row to a typed `SubscriptionRecord`.
+ *
+ * `createdAt` falls back to `activationDate` because older schema versions did
+ * not have a separate `createdAt` column and the activation date is the
+ * closest semantic equivalent.
+ */
 function subscriptionFromRow(row: Record<string, unknown>): SubscriptionRecord {
   return {
     id: String(row.id),
@@ -133,6 +197,7 @@ function subscriptionFromRow(row: Record<string, unknown>): SubscriptionRecord {
   };
 }
 
+/** Maps a raw Postgres result row to a typed `BillingEventRecord`. */
 function eventFromRow(row: Record<string, unknown>): BillingEventRecord {
   return {
     id: Number(row.id),
@@ -145,6 +210,7 @@ function eventFromRow(row: Record<string, unknown>): BillingEventRecord {
   };
 }
 
+/** Maps a raw Postgres result row to a typed `WebhookDeliveryRecord`. */
 function webhookDeliveryFromRow(row: Record<string, unknown>): WebhookDeliveryRecord {
   return {
     id: Number(row.id),
@@ -166,9 +232,23 @@ function webhookDeliveryFromRow(row: Record<string, unknown>): WebhookDeliveryRe
   };
 }
 
+/**
+ * Postgres-backed state store for all billing entities.
+ *
+ * All public methods correspond directly to operations exposed through
+ * the GraphQL endpoint or admin routes. Private helpers (`transaction`,
+ * `ensureStoreScope`, `recordEvent`, etc.) are intentionally kept private
+ * to prevent callers from bypassing the consistency invariants built into
+ * each public operation.
+ */
 export class StateStore {
   private pool: Pool;
 
+  /**
+   * Creates the connection pool. Throws immediately if `databaseUrl` is
+   * empty so that misconfiguration is caught at startup rather than on
+   * the first query.
+   */
   constructor(private readonly databaseUrl: string) {
     if (!databaseUrl) {
       throw new Error("DATABASE_URL is required for the billing test server");
@@ -179,14 +259,25 @@ export class StateStore {
     });
   }
 
+  /**
+   * Validates that the Postgres schema is reachable and the expected tables
+   * exist by issuing a lightweight probe query. Throws if the DB is
+   * unreachable or the schema has not been migrated.
+   */
   async init(): Promise<void> {
     await this.pool.query('SELECT 1 FROM "MerchantAccount" LIMIT 1');
   }
 
+  /** Drains the connection pool. Called during graceful shutdown. */
   async close(): Promise<void> {
     await this.pool.end();
   }
 
+  /**
+   * Returns a snapshot of all checkouts and subscriptions.
+   * Expired-but-still-PENDING checkouts are transitioned before the read so
+   * the snapshot reflects the current lifecycle state.
+   */
   async getState(): Promise<StateShape> {
     await this.expireDuePendingCheckouts();
     const [checkouts, subscriptions] = await Promise.all([
@@ -197,6 +288,11 @@ export class StateStore {
     return { checkouts, subscriptions };
   }
 
+  /**
+   * Returns all data needed to render the admin dashboard in a single round-trip.
+   * Includes recent events and webhook deliveries in addition to the core entities.
+   * Limits are capped to keep the dashboard page responsive under large test datasets.
+   */
   async getDashboardState(): Promise<{
     checkouts: CheckoutRecord[];
     subscriptions: SubscriptionRecord[];
@@ -214,6 +310,11 @@ export class StateStore {
     return { checkouts, subscriptions, events, webhookDeliveries };
   }
 
+  /**
+   * Looks up a checkout by its full namespaced ID.
+   * Triggers expiry of any overdue PENDING checkouts before the lookup so
+   * the returned record always reflects the correct current status.
+   */
   async getCheckoutById(checkoutId: string) {
     await this.expireDuePendingCheckouts();
     const result = await this.pool.query('SELECT * FROM "Checkout" WHERE "id" = $1', [
@@ -229,6 +330,16 @@ export class StateStore {
     return result.rows[0] ? subscriptionFromRow(result.rows[0]) : undefined;
   }
 
+  /**
+   * Implements the ListSubscriptions GraphQL operation with cursor-based
+   * pagination.
+   *
+   * The cursor encodes `[updatedAtMs, id]` and is decoded here to produce a
+   * keyset-pagination WHERE clause. Fetching `first + 1` rows lets us detect
+   * whether a next page exists without an extra COUNT query.
+   *
+   * The page size is clamped to 1–50 to match real BC API limits.
+   */
   async listSubscriptions(filters: {
     scopeId?: string;
     scopeType?: string;
@@ -316,6 +427,21 @@ export class StateStore {
     };
   }
 
+  /**
+   * Persists a new PENDING checkout and its corresponding audit event in a
+   * single transaction.
+   *
+   * The `checkoutUrl` uses only the bare UUID (not the full namespaced ID) as
+   * the `checkoutId` query parameter — this matches the URL format produced by
+   * the real BC checkout page.
+   *
+   * The `responseJson` blob is stored at creation time so the admin dashboard
+   * can show exactly what was returned to the caller.
+   *
+   * @param input - Normalized checkout input (namespace prefixes already stripped).
+   * @param baseUrl - Server base URL used to build the `checkoutUrl`.
+   * @param requestJson - Raw GraphQL request body, stored for audit purposes.
+   */
   async createCheckout(
     input: CreateCheckoutInput,
     baseUrl: string,
@@ -430,6 +556,11 @@ export class StateStore {
     });
   }
 
+  /**
+   * Marks a PENDING checkout as ABANDONED.
+   * Idempotent: if the checkout is already in a terminal state, returns the
+   * current record unchanged without writing anything to the DB.
+   */
   async abandonCheckout(checkoutId: string) {
     return this.transaction(async (client) => {
       const checkout = await this.getCheckoutByIdWithClient(client, checkoutId);
@@ -455,6 +586,10 @@ export class StateStore {
     });
   }
 
+  /**
+   * Marks a PENDING checkout as EXPIRED.
+   * Only PENDING checkouts can be expired; terminal states are returned as-is.
+   */
   async expireCheckout(checkoutId: string) {
     return this.transaction(async (client) => {
       const checkout = await this.getCheckoutByIdWithClient(client, checkoutId);
@@ -479,6 +614,21 @@ export class StateStore {
     });
   }
 
+  /**
+   * Approves a PENDING checkout, creating or updating the associated subscription.
+   *
+   * Two scenarios:
+   * 1. New subscription — `checkout.subscriptionId` is null: a new subscription
+   *    is inserted with status TRIALING (when a trial is configured) or ACTIVE.
+   * 2. Plan upgrade — `checkout.subscriptionId` is set: the existing subscription
+   *    row is updated in-place with the new plan details.
+   *
+   * The checkout is expired instead of approved if its `expiresAt` has passed
+   * by the time approval is attempted — this mirrors real BC behaviour where
+   * a merchant can only complete a checkout within the validity window.
+   *
+   * @returns The updated checkout and subscription, or undefined if not found.
+   */
   async approveCheckout(checkoutId: string, defaultPeriodDays: number) {
     return this.transaction(async (client) => {
       const checkout = await this.getCheckoutByIdWithClient(client, checkoutId);
@@ -494,6 +644,9 @@ export class StateStore {
         return { checkout, subscription };
       }
 
+      // If the checkout has passed its expiry window, expire it instead of
+      // approving — matches real BC behaviour where the merchant must complete
+      // the checkout before it times out.
       if (checkout.expiresAt && new Date(checkout.expiresAt).getTime() <= Date.now()) {
         const expired = await this.expireCheckoutInTransaction(client, checkoutId);
         return { checkout: expired ?? checkout, subscription };
@@ -596,6 +749,22 @@ export class StateStore {
     });
   }
 
+  /**
+   * Cancels a subscription according to the configured cancel mode.
+   *
+   * Cancel modes:
+   * - `immediate`: `cancelledAt` is set to now; status transitions to CANCELLED
+   *   immediately.
+   * - `period_end`: `cancelledAt` is set to `currentPeriodEnd`; the subscription
+   *   stays in its current status until the lifecycle worker detects the
+   *   cancellation date and flips it to CANCELLED.
+   *
+   * Trials always cancel immediately regardless of mode — there is no useful
+   * concept of "cancel at period end" for a free trial.
+   *
+   * Already-CANCELLED subscriptions throw rather than silently no-op so that
+   * callers can surface the error to the developer.
+   */
   async cancelSubscription(
     subscriptionId: string,
     mode: "period_end" | "immediate",
@@ -616,7 +785,10 @@ export class StateStore {
         ? new Date(subscription.currentPeriodEnd)
         : addDays(now, defaultPeriodDays);
       const isTrial = subscription.status === "TRIALING";
+      // Trials always cancel immediately — period_end has no meaning during a trial.
       const cancelledAt = mode === "immediate" || isTrial ? now : currentPeriodEnd;
+      // Transition to CANCELLED immediately when cancelledAt is in the past or now;
+      // otherwise let the lifecycle worker handle the deferred transition.
       const status = cancelledAt.getTime() <= Date.now() ? "CANCELLED" : subscription.status;
 
       await client.query(
@@ -641,6 +813,14 @@ export class StateStore {
     });
   }
 
+  /**
+   * Directly inserts a subscription into the DB, bypassing the checkout flow.
+   *
+   * Used by the admin API (`POST /admin/subscriptions/seed`) to set up specific
+   * test preconditions without needing to simulate a full checkout. The
+   * application ID is sourced from `RuntimeConfig` rather than the request so
+   * that seeded subscriptions are always associated with the configured app.
+   */
   async seedSubscription(
     input: SeedSubscriptionInput,
     applicationId: string,
@@ -693,6 +873,21 @@ export class StateStore {
     });
   }
 
+  /**
+   * Processes time-based subscription lifecycle transitions and returns all
+   * subscriptions that changed state so that the caller can dispatch webhooks.
+   *
+   * Three classes of transitions are handled in order:
+   * 1. **Trial expiry** — TRIALING subscriptions whose `trialEndsAt` has passed
+   *    transition to ACTIVE and have `trialEndsAt` cleared.
+   * 2. **Deferred cancellation** — subscriptions with a non-null `cancelledAt`
+   *    that has passed transition to CANCELLED (regardless of current status).
+   * 3. **Period renewal** — ACTIVE subscriptions with no pending cancellation
+   *    whose `currentPeriodEnd` has passed advance to the next period.
+   *
+   * The `ONCE` billing interval has no renewal entry in `intervalDays` and is
+   * intentionally skipped — one-time charges do not renew.
+   */
   async processLifecycle(): Promise<SubscriptionRecord[]> {
     const changed: SubscriptionRecord[] = [];
     const now = new Date();
@@ -754,6 +949,17 @@ export class StateStore {
     return changed;
   }
 
+  /**
+   * Updates one or more date fields on a subscription.
+   *
+   * Used by the admin dashboard to manually manipulate dates for testing
+   * specific lifecycle scenarios (e.g. set `currentPeriodEnd` to now to
+   * immediately trigger a renewal on the next lifecycle tick, or set
+   * `cancelledAt` to a past time to test CANCELLED webhook dispatch).
+   *
+   * Only fields present in `dates` are updated; omitted fields are left
+   * unchanged. Passing an empty string for a date field clears it to NULL.
+   */
   async updateSubscriptionDates(
     subscriptionId: string,
     dates: { currentPeriodEnd?: string; trialEndsAt?: string; cancelledAt?: string },
@@ -789,6 +995,11 @@ export class StateStore {
     return this.getSubscriptionById(subscriptionId);
   }
 
+  /**
+   * Directly sets the status of a subscription without triggering lifecycle logic.
+   * Used by the admin dashboard to put a subscription into any state for testing
+   * (e.g. PAST_DUE, SUSPENDED) that would normally require specific platform events.
+   */
   async updateSubscriptionStatus(subscriptionId: string, status: SubscriptionRecord["status"]) {
     return this.transaction(async (client) => {
       const now = new Date();
@@ -807,6 +1018,15 @@ export class StateStore {
     });
   }
 
+  /**
+   * Returns true if the given scope has ever had a trial for the specified product.
+   *
+   * Used to enforce the `trialRepeatPolicy === "block"` mode: BC does not allow
+   * a store to claim multiple free trials for the same app, and this check
+   * replicates that constraint locally. The detection criterion is the presence
+   * of a subscription row with a non-null `trialEndsAt` for the scope/product
+   * combination (even if the subscription was later cancelled).
+   */
   async hasTrialHistory(filters: {
     scopeId: string;
     productId: string;
@@ -822,6 +1042,11 @@ export class StateStore {
     return (result.rowCount ?? 0) > 0;
   }
 
+  /**
+   * Truncates all billing tables and resets their auto-increment sequences.
+   * Used by the admin dashboard's "Reset all" button to wipe state between
+   * test runs. CASCADE handles FK-ordered deletion automatically.
+   */
   async reset() {
     await this.pool.query('TRUNCATE "BillingEvent", "Checkout", "Subscription", "StoreScope", "MerchantAccount" RESTART IDENTITY CASCADE');
     return this.getState();
@@ -843,6 +1068,11 @@ export class StateStore {
     return result.rows.map(webhookDeliveryFromRow);
   }
 
+  /**
+   * Creates a new webhook delivery record in the DB with an initial status of
+   * `pending`. The `signedPayload` (JWT) is stored so that the retry worker
+   * can re-send without re-signing.
+   */
   async createWebhookDelivery(input: {
     subscriptionId?: string;
     storeHash: string;
@@ -867,6 +1097,12 @@ export class StateStore {
     return webhookDeliveryFromRow(result.rows[0]);
   }
 
+  /**
+   * Returns pending or previously-failed deliveries whose `nextAttemptAt` has
+   * arrived, ordered by `nextAttemptAt ASC` so the oldest attempts go first.
+   * The result type extends `WebhookDeliveryRecord` with `signedPayload` because
+   * the base record omits that field (it is not surfaced in the admin UI).
+   */
   async listDueWebhookDeliveries(limit = 10): Promise<Array<WebhookDeliveryRecord & { signedPayload: string }>> {
     const result = await this.pool.query(
       `SELECT * FROM "WebhookDelivery"
@@ -881,6 +1117,20 @@ export class StateStore {
     }));
   }
 
+  /**
+   * Records the outcome of a webhook delivery attempt and schedules the next
+   * retry when the delivery failed.
+   *
+   * The retry schedule uses exponential backoff capped at 48 hours:
+   *   `delay = min(48h, 2^min(attempts, 8)) minutes`
+   *
+   * On success, `nextAttemptAt` is set to a sentinel far-future date
+   * (9999-12-31) to prevent the retry worker from ever picking it up again —
+   * this is simpler than adding a separate `delivered` filter index.
+   *
+   * Response bodies are truncated at 2000 characters to guard against
+   * accidentally storing large HTML error pages in the DB.
+   */
   async markWebhookDeliveryAttempt(
     deliveryId: number,
     result: { ok: boolean; statusCode: number; responseBody: string },
@@ -909,6 +1159,11 @@ export class StateStore {
     );
   }
 
+  /**
+   * Writes a `webhook.sent` event to the audit log with the full payload and
+   * server response. Kept separate from `markWebhookDeliveryAttempt` so the
+   * event log records both the delivery tracking data and the raw exchange.
+   */
   async recordWebhookResult(
     payload: unknown,
     response: unknown,
@@ -924,6 +1179,13 @@ export class StateStore {
     );
   }
 
+  /**
+   * Finds all PENDING checkouts whose `expiresAt` has passed and expires them.
+   * Called lazily before any read that could surface stale PENDING checkouts
+   * to consumers (e.g. `getCheckoutById`, `getState`), ensuring the returned
+   * state is always consistent with real BC behaviour where expired checkouts
+   * auto-transition.
+   */
   async expireDuePendingCheckouts(): Promise<void> {
     const due = await this.pool.query<{ id: string }>(
       `SELECT "id" FROM "Checkout"
@@ -952,6 +1214,18 @@ export class StateStore {
     return result.rows.map(subscriptionFromRow);
   }
 
+  /**
+   * Upserts the `MerchantAccount` and `StoreScope` rows required as FK
+   * parents of any Checkout or Subscription.
+   *
+   * The check that a scope belongs to only one account enforces the BC
+   * invariant that a store hash (scopeId) cannot be associated with multiple
+   * partner accounts — an attempt to do so throws, preventing data corruption
+   * in multi-account test setups.
+   *
+   * Namespace prefixes are stripped before storing because the DB holds raw
+   * values and the GraphQL layer is responsible for adding them on the way out.
+   */
   private async ensureStoreScope(
     client: DbClient,
     accountId: string,
@@ -1009,6 +1283,12 @@ export class StateStore {
     return result.rows[0] ? subscriptionFromRow(result.rows[0]) : undefined;
   }
 
+  /**
+   * Expires a checkout within an already-open transaction.
+   * Used by `approveCheckout` to expire an overdue checkout inline rather than
+   * requiring a separate round-trip to `expireCheckout` (which would open a
+   * nested transaction).
+   */
   private async expireCheckoutInTransaction(client: DbClient, checkoutId: string) {
     const now = new Date();
     const completionJson = { status: "EXPIRED", completedAt: now.toISOString() };
@@ -1022,6 +1302,15 @@ export class StateStore {
     return this.getCheckoutByIdWithClient(client, checkoutId);
   }
 
+  /**
+   * Inserts an audit event into the `BillingEvent` table.
+   * Every significant state transition calls this so the admin dashboard
+   * can display a complete event timeline for each checkout and subscription.
+   *
+   * The `response` parameter is optional — it is only meaningful for
+   * `webhook.sent` events where we want to record the HTTP response alongside
+   * the outbound payload.
+   */
   private async recordEvent(
     client: DbClient,
     type: string,
@@ -1044,6 +1333,11 @@ export class StateStore {
     );
   }
 
+  /**
+   * Runs `callback` within a Postgres transaction, committing on success and
+   * rolling back on any thrown error. The client is always released back to
+   * the pool in the `finally` block to prevent pool exhaustion.
+   */
   private async transaction<T>(callback: (client: PoolClient) => Promise<T>) {
     const client = await this.pool.connect();
     try {

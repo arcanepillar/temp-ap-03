@@ -1,11 +1,3 @@
-<!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your
-training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code.
-Heed deprecation notices.
-<!-- END:nextjs-agent-rules -->
-
 # Page Duplicator — Agent Operating Notes
 
 > You are in `apps/duplicator/`. Knowledge is at `../../knowledge/`.
@@ -22,13 +14,14 @@ Heed deprecation notices.
 
 Embedded BigCommerce admin app for page and widget duplication. Ships: duplicate, widget editor,
 rearrange, multi-page, compare, layouts, history, restore, and billing. Each workflow lives on its
-own route under `app/(features)/`.
+own route in the Hono-served React SPA.
 
 ## Repo Map
 
-- `app/` — App Router pages and route handlers
-- `app/components/page-duplicator/` — main embedded app UI
-- `lib/auth.ts`, `lib/security.ts`, `proxy.ts` — auth, session, embed gating
+- `app/` — React SPA screens and app-specific UI components
+- `src/server/` — Hono server, API routes, embed gating, and static asset serving
+- `src/client/components/page-duplicator/` — main embedded app UI
+- `lib/auth.ts`, `lib/security.ts` — auth and session helpers
 - `lib/services/` — BigCommerce API helpers and duplication service layer
 - `lib/db.ts`, `lib/prisma.ts`, `prisma/schema.prisma` — persistence and Prisma
 - `hooks/` — SWR hooks: plan, billing, history, channels, entities, snapshots
@@ -37,17 +30,28 @@ own route under `app/(features)/`.
 
 ## Commands
 
-- `npm run dev`
-- `npm run lint`
-- `npm run test`
-- `npm run test:coverage`
-- `npm run build` — `prisma generate + prisma migrate deploy + next build` (side-effectful)
-- `npx prisma generate`
+- `pnpm dev`
+- `pnpm lint`
+- `pnpm test`
+- `pnpm test:coverage`
+- `pnpm typecheck`
+- `pnpm build` — `prisma generate + prisma migrate deploy + Vite client/server build + Hono typecheck` (side-effectful)
+- `pnpm build:hono` — Vite client/server build + Hono typecheck without DB migration deploy
+- `pnpm smoke:hono`
+- `pnpm exec prisma generate`
+
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove. Standing project rule. -->
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  non-obvious invariants, workarounds, or subtle control flow. Comment intent and the why —
+  not line-by-line mechanics.
 
 ## Conventions
 
-- Route handlers in `app/api/**`. Use `proxy.ts` — never `middleware.ts`.
-- Auth all server routes with `getSession(request)`.
+- Route handlers live under `src/server/routes/**` and are mounted by the Hono app.
+- Auth all server routes with `getSessionFromRequest(request)`.
 - BigCommerce access tokens server-side only; encrypt before DB storage.
 - Prisma client in `lib/generated/prisma`.
 
@@ -55,14 +59,15 @@ own route under `app/(features)/`.
 
 - Required env: `CLIENT_ID`, `CLIENT_SECRET`, `AUTH_CALLBACK`, `JWT_KEY`, `TOKEN_ENCRYPTION_KEY`, `DATABASE_URL`
 - Optional env: `API_URL`, `LOGIN_URL`, `BIGCOMMERCE_FRAME_ANCESTORS`, `BC_PLAN_ID_STARTER`, `BC_PLAN_ID_PRO`, `BC_PLAN_ID_PLUS`, `BC_APPLICATION_ID`, `BC_PARTNER_ACCOUNT_UUID`, `BC_ACCOUNT_API_TOKEN`, `BC_UNIFIED_BILLING_API_URL`, `ENFORCE_EMBED_CHECK`
+- Platform API sync env: `PLATFORM_API_URL`, `PLATFORM_API_TOKEN`
 - Session cookie: `bc_app_session`
-- `npm run build` is side-effectful — runs DB migrations
+- `pnpm build` is side-effectful — runs DB migrations
 
 ## Validation
 
-- Light: `npm run lint`
-- Logic: `npm run test` and `npm run lint`
-- DB: `npm run build` (intentional only)
+- Light: `pnpm lint`
+- Logic: `pnpm test` and `pnpm lint`
+- DB: `pnpm build` (intentional only)
 
 ## Task-Based Knowledge
 
@@ -73,7 +78,7 @@ own route under `app/(features)/`.
 | Env vars                        | `../../knowledge/bigcommerce/env-and-secrets.md`             |
 | Billing / webhooks              | `../../knowledge/bigcommerce/billing-webhooks.md`            |
 | BC pages or content API         | `../../knowledge/bigcommerce/content-api-patterns.md`        |
-| Next.js patterns                | `../../knowledge/platform/nextjs-patterns.md`                |
+| Hono / Vite runtime             | `../../knowledge/decisions/0007-hono-vite-embedded-apps.md`  |
 | Prisma / DB                     | `../../knowledge/platform/prisma-patterns.md`                |
 | Testing                         | `../../knowledge/platform/testing-strategy.md`               |
 

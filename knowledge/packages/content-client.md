@@ -13,6 +13,8 @@ CMS collection so consumers (website, future BC apps) don't hand-roll fetch call
 ## Consumers
 
 - `apps/website` — imports `@arcane/content-client` (via workspace: protocol) to fetch all content
+- `apps/duplicator` and `apps/widgets` — app backends fetch `/app-content/:appSlug`, then filter
+  `campaignKey`-targeted banners/promotions with Platform API eligibility before returning UI data
 
 ## Intended API Shape
 
@@ -57,3 +59,7 @@ export const cms = createContentClient({
   baseUrl: process.env.NEXT_PUBLIC_CMS_URL!,
 });
 ```
+
+App-content banners and promotions may include an optional `campaignKey` such as
+`cross_sell:widgets`. Public entries omit `campaignKey`; targeted entries must be combined with
+Platform API `eligibleCampaignKeys` server-side before rendering in embedded app UI.

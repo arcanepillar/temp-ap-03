@@ -1,0 +1,35 @@
+{
+  "name": "@arcane/notifications",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "prepublishOnly": "pnpm build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "pnpm": ">=10"
+  },
+  "dependencies": {
+    "resend": "^4.5.2",
+    "@react-email/components": "^0.0.35",
+    "@react-email/render": "^1.0.6"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "react": "^19",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.4"
+  }
+}

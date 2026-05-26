@@ -18,25 +18,22 @@ Pushes to `main` trigger automatic deploys on both platforms. Nothing manual is 
 
 | Platform | Trigger | Status URL |
 |----------|---------|-----------|
-| Cloudflare Pages | Push to `main` | Cloudflare dashboard → Pages |
+| Cloudflare Workers | Push to `main` or `pnpm deploy` | Cloudflare dashboard → Workers |
 | Railway | Push to `main` | Railway dashboard → Deployments |
 
 ---
 
-## Manual Deploy — Website (Cloudflare Pages)
+## Manual Deploy — Website (Cloudflare Workers/OpenNext)
 
 Use when you need to force a deploy without a git push.
 
 ```bash
-# From repo root
-pnpm build:website
-
-# Then deploy via Wrangler
 cd apps/website
-npx wrangler pages deploy .next --project-name=arcane-and-pillar-website
+pnpm deploy
 ```
 
-Or trigger a deploy from the Cloudflare dashboard: Pages → project → Deployments → Retry deployment.
+This runs the OpenNext build and deploys the Worker with Wrangler. Use `pnpm preview` first when
+you need a local Worker runtime smoke test.
 
 ---
 
@@ -84,21 +81,22 @@ railway variables set KEY=value --service cms
 
 Or set them in Railway dashboard → service → Variables.
 
-### Website (Cloudflare Pages)
+### Website (Cloudflare Workers)
 
-Set in Cloudflare dashboard → Pages → project → Settings → Environment variables.
+Set in Cloudflare dashboard → Workers → `arcane-and-pillar-website` → Settings → Variables.
 
-After adding/changing a variable, trigger a new deployment for it to take effect (Cloudflare does not auto-redeploy on var changes).
+After adding/changing a variable, deploy a new Worker version for build-time variables to take
+effect.
 
 ---
 
 ## Rollback
 
-### Website (Cloudflare Pages)
+### Website (Cloudflare Workers)
 
-1. Cloudflare dashboard → Pages → project → Deployments.
-2. Find the last known-good deployment.
-3. Click **Rollback to this deployment**.
+1. Cloudflare dashboard → Workers → `arcane-and-pillar-website` → Deployments.
+2. Find the last known-good version.
+3. Roll traffic back to that version.
 
 Takes effect immediately — no rebuild required.
 

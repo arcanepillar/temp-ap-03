@@ -1,6 +1,6 @@
 import config from '@/payload.config'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { getPayload, type Payload } from 'payload'
+import { getPayload, type Payload, type Where } from 'payload'
 
 import { GET as getAppContent } from '../../src/app/app-content/[appSlug]/route'
 
@@ -23,15 +23,15 @@ const richText = {
             version: 1,
           },
         ],
-        direction: 'ltr',
-        format: '',
+        direction: 'ltr' as const,
+        format: '' as const,
         indent: 0,
         type: 'paragraph',
         version: 1,
       },
     ],
-    direction: 'ltr',
-    format: '',
+    direction: 'ltr' as const,
+    format: '' as const,
     indent: 0,
     type: 'root',
     version: 1,
@@ -40,10 +40,10 @@ const richText = {
 
 const publishedFields = {
   publishedAt,
-  status: 'published',
+  status: 'published' as const,
 }
 
-const deleteWhere = async (collection: string, where: Record<string, unknown>) => {
+const deleteWhere = async (collection: string, where: Where) => {
   await payload.delete({
     collection: collection as never,
     overrideAccess: true,
@@ -190,6 +190,7 @@ describe('CMS API', () => {
         data: {
           content: richText,
           slug: `anonymous-post-${suffix}`,
+          status: 'draft' as const,
           title: `Anonymous Post ${suffix}`,
         },
         overrideAccess: false,
@@ -260,6 +261,7 @@ describe('CMS API', () => {
         message: 'Dashboard banner',
         placement: 'dashboard',
         title: `Banner ${suffix}`,
+        tone: 'info' as const,
       },
       overrideAccess: true,
     })

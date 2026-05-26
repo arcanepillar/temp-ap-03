@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-04-19`
-- Canonical sources: `app/api/**`
+- Last reviewed: `2026-05-16`
+- Canonical sources: `src/server/routes/**`
 
 ## Auth And Session
 

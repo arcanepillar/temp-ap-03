@@ -9,18 +9,9 @@ import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 // Radix Dialog renders into body portals; explicit cleanup prevents DOM bleed between tests.
 afterEach(cleanup);
 
-// ── Module mocks ─────────────────────────────────────────────────────────────
-
-// next/navigation is imported by several components transitively; stub the minimal surface.
-vi.mock('next/navigation', () => ({
-    useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(),
-    usePathname: () => '/',
-}));
-
 // ── MergeDialog ───────────────────────────────────────────────────────────────
 
-import { MergeDialog } from '../app/components/page-duplicator/merge-dialog';
+import { MergeDialog } from '../src/client/components/page-duplicator/merge-dialog';
 
 describe('MergeDialog', () => {
     it('renders nothing when isOpen is false', () => {
@@ -68,7 +59,7 @@ describe('MergeDialog', () => {
 
 // ── NewPageForm ───────────────────────────────────────────────────────────────
 
-import { NewPageForm } from '../app/components/page-duplicator/new-page-form';
+import { NewPageForm } from '../src/client/components/page-duplicator/new-page-form';
 
 describe('NewPageForm', () => {
     const defaultValue = { name: '', url: '', is_visible: true };
@@ -122,7 +113,7 @@ vi.mock('../hooks/use-plan', () => ({
 }));
 
 import { usePlan } from '../hooks/use-plan';
-import { PlanBadge } from '../app/components/page-duplicator/plan-badge';
+import { PlanBadge } from '../src/client/components/page-duplicator/plan-badge';
 
 describe('PlanBadge', () => {
     it('renders a loading skeleton when plan data is absent', () => {
@@ -166,11 +157,11 @@ describe('PlanBadge', () => {
 
 // usePlan is already mocked above — reuse the same mock.
 
-import { PlanGate } from '../app/components/page-duplicator/plan-gate';
+import { PlanGate } from '../src/client/components/page-duplicator/plan-gate';
 
 // UpgradePrompt depends on several billing hooks; stub the whole module so PlanGate
 // tests focus purely on the gating logic rather than billing UI wiring.
-vi.mock('../app/components/page-duplicator/upgrade-prompt', () => ({
+vi.mock('../src/client/components/page-duplicator/upgrade-prompt', () => ({
     UpgradePrompt: ({ requiredTier }: { requiredTier: string }) => (
         <div data-testid="upgrade-prompt">{requiredTier}</div>
     ),

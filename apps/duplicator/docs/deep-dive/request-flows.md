@@ -3,12 +3,12 @@
 - Scope: `app-specific`
 - Status: `active`
 - Last reviewed: `2026-04-19`
-- Canonical sources: `app/api/**`, `lib/auth.ts`, `lib/services/**`, `lib/db.ts`
+- Canonical sources: `src/server/routes/**`, `lib/auth.ts`, `lib/services/**`, `lib/db.ts`
 
 ## Install Auth Flow
 
 Files:
-- `app/api/auth/route.ts`
+- `src/server/routes/auth/route.ts`
 - `lib/auth.ts`
 - `lib/db.ts`
 - `lib/security.ts`
@@ -34,7 +34,7 @@ Why it is structured this way:
 ## App Load Flow
 
 Files:
-- `app/api/load/route.ts`
+- `src/server/routes/load/route.ts`
 - `lib/auth.ts`
 - `lib/db.ts`
 
@@ -57,7 +57,7 @@ state without a separate migration-like setup request.
 Files:
 - `lib/auth.ts`
 - `lib/security.ts`
-- any `app/api/**` route
+- any `src/server/routes/**` route
 
 Steps:
 
@@ -75,7 +75,7 @@ Why both cookie and DB check exist:
 ## Duplicate Request Flow
 
 Files:
-- `app/api/bc/duplicate/route.ts`
+- `src/server/routes/bc/duplicate/route.ts`
 - `lib/services/bigcommerce-content.ts`
 - `lib/services/duplication.ts`
 - `lib/db.ts`
@@ -117,8 +117,8 @@ Failure path:
 ## Restore Flow
 
 Files:
-- `app/api/restore/route.ts`
-- `app/api/restore/[id]/apply/route.ts`
+- `src/server/routes/restore/route.ts`
+- `src/server/routes/restore/[id]/apply/route.ts`
 - `lib/db.ts`
 - `lib/services/bigcommerce-content.ts`
 
@@ -144,7 +144,7 @@ Apply flow:
 ### Export
 
 Files:
-- `app/api/layouts/export/route.ts`
+- `src/server/routes/layouts/export/route.ts`
 - `lib/services/bigcommerce-content.ts`
 - `lib/services/duplication.ts`
 
@@ -158,7 +158,7 @@ Steps:
 ### Import
 
 Files:
-- `app/api/layouts/import/route.ts`
+- `src/server/routes/layouts/import/route.ts`
 
 Steps:
 
@@ -171,7 +171,7 @@ Steps:
 ## Billing Change Flow
 
 Files:
-- `app/api/billing/*.ts`
+- `src/server/routes/billing/*.ts`
 - `lib/services/billing/*.ts`
 - `lib/db.ts`
 
@@ -217,7 +217,7 @@ Scheduled downgrade / remove-channel flow:
 
 | Symptom | Check first |
 | --- | --- |
-| Embedded app opens to launch-required | `proxy.ts`, embed headers, cookie expiry |
+| Embedded app opens to launch-required | the Hono HTML gate, embed headers, cookie expiry |
 | API says unauthorized | `getSession()`, `StoreUser`, cookie integrity |
 | Copy succeeded but SEO did not move | best-effort `copySeo` path in duplicate route |
 | Billing shows stale plan | `/api/billing/status`, webhook delivery, `syncPlanFromWebhookPayload()` |

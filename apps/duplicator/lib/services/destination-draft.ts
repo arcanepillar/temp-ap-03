@@ -597,3 +597,16 @@ export function updateLayoutColumnCount(
         }),
     }));
 }
+
+/** Moves a top-level region item to a different region, appended at the end. */
+export function moveItemToRegion(
+    regions: DraftRegion[],
+    draftId: string,
+    targetRegionName: string,
+): DraftRegion[] {
+    const location = findDraftLocation(regions, draftId);
+    if (!location || location.regionName === targetRegionName) return regions;
+    const withoutItem = removeDraftEntity(regions, draftId);
+    return insertRegionItem(ensureRegion(withoutItem, targetRegionName), targetRegionName, location.item);
+}
+

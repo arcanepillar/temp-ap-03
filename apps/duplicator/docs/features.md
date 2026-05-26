@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-04-19`
-- Canonical sources: `app/components/page-duplicator/**`, `app/(features)/**`, `app/api/bc/duplicate/route.ts`, `lib/services/`, `types/`
+- Last reviewed: `2026-05-10`
+- Canonical sources: `src/client/components/page-duplicator/**`, `src/client/features/**`, `src/server/routes/bc.ts`, `lib/services/`, `types/`
 
 ## Core Features
 
@@ -35,7 +35,7 @@
 - Starter features
 - Widget Editor (`/editor`): selective copy, drag-drop staging, rearranging
 - Rearrange page (`/rearrange`): drag-and-drop reorder without a full copy
-- Export / Import (`/layouts`): download layout as JSON, re-import to any page or store
+- Export / Import (`/layouts`): download layout as JSON, re-import to selected-channel pages
 - Compare (`/compare`): side-by-side region diff before committing a copy
 - SEO copy option: copies `meta_title`, `meta_description`, `search_keywords` on `pages/page`
 
@@ -55,6 +55,14 @@
 ## Operational Features
 
 - Feature home grid at `/` — all features as navigable cards with plan tier badges
-- Dedicated routes for every feature under `app/(features)/`; shared `AppNav` for navigation
+- Dedicated routes for every feature under `src/client/features/`; shared `AppNav` for navigation
 - Billing page and upgrade prompt with Unified Billing checkout integration
 - Channel state preserved across routes via `AppShellProvider` React context
+
+## Billing Catalog Notes
+
+- Plan copy, feature entitlements, prices, BigCommerce product levels, and channel add-on pricing
+  are defined in `lib/billing/catalog.ts`.
+- Billing routes accept legacy `tier` input and canonical `planKey` input during the migration.
+- Paid channel access uses explicit selected channel IDs, with deterministic eligible-channel
+  fallback only for legacy records.

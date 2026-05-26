@@ -1,21 +1,47 @@
+/**
+ * Webhook dispatch utilities for the billing test server.
+ *
+ * The real BC Unified Billing platform delivers billing lifecycle events
+ * (subscription activated, cancelled, trial ended, etc.) to app webhook
+ * endpoints as JWT-signed POST requests. This module replicates that
+ * behaviour so that the `duplicator` and `widgets` apps can be tested
+ * end-to-end without a live BC environment.
+ *
+ * The JWT is signed with `WEBHOOK_SIGNING_SECRET` (which mirrors the app's
+ * `CLIENT_SECRET` in production). Apps verify the JWT before processing
+ * the payload, so the signing secret must match on both sides.
+ */
 import jwt from "jsonwebtoken";
 
 import type { StateStore } from "./state";
 import { RuntimeConfig, SubscriptionRecord } from "./types";
 
+/**
+ * Builds the billing webhook payload and optionally signs it as a JWT.
+ *
+ * The payload shape mirrors the real BC billing webhook body:
+ * `{ store_hash, data: { subscription: { id, status, plan_id, ... } } }`.
+ *
+ * The `plan_id` field is resolved via an optional environment variable
+ * `BC_PLAN_ID_{LEVEL}` so that tests can override the plan ID without
+ * changing the database — this is useful when testing against a real BC
+ * sandbox that uses different plan IDs than the local test data.
+ *
+ * Returns `signedPayloadJwt: null` when the signing secret is absent.
+ * Callers that require a signed payload must check before dispatching.
+ */
 export function createBillingWebhookPayload(
   storeHash: string,
   subscription: SubscriptionRecord | null,
   config: RuntimeConfig,
 ) {
-  const planId =
-    subscription?.product.productLevel === "starter"
-      ? process.env.BC_PLAN_ID_STARTER
-      : subscription?.product.productLevel === "pro"
-        ? process.env.BC_PLAN_ID_PRO
-        : subscription?.product.productLevel === "plus"
-          ? process.env.BC_PLAN_ID_PLUS
-          : subscription?.product.productLevel;
+  const productLevel = subscription?.product.productLevel;
+  const envPlanIdKey = productLevel
+    ? `BC_PLAN_ID_${productLevel.split(":")[0]?.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`
+    : null;
+  const planId = envPlanIdKey
+    ? process.env[envPlanIdKey] ?? productLevel
+    : productLevel;
 
   const payload = {
     store_hash: storeHash,
@@ -43,6 +69,20 @@ export function createBillingWebhookPayload(
   };
 }
 
+/**
+ * Creates a delivery record in the DB and immediately attempts to POST the
+ * signed webhook payload to `WEBHOOK_TARGET_URL`.
+ *
+ * Silently no-ops when `webhookTargetUrl` or `webhookSigningSecret` are not
+ * configured — this lets the server run in a minimal "no-webhooks" mode
+ * during early development. Errors are caught and logged rather than thrown
+ * so that a failed webhook dispatch never causes the triggering operation
+ * (e.g. checkout approval) to fail.
+ *
+ * The delivery record persisted here is also used by the retry worker in
+ * `server.ts` to re-attempt failed deliveries on an exponential backoff
+ * schedule.
+ */
 export async function dispatchWebhookIfConfigured(
   store: StateStore,
   config: RuntimeConfig,
@@ -77,6 +117,15 @@ export async function dispatchWebhookIfConfigured(
   }
 }
 
+/**
+ * Performs the raw HTTP POST to a webhook target URL.
+ *
+ * The body is `{ signed_payload_jwt }` — the same envelope that BC uses in
+ * production. Apps must decode and verify the JWT to get the event payload.
+ *
+ * Always resolves (never rejects); the caller is responsible for checking
+ * `response.ok` and recording the result via `markWebhookDeliveryAttempt`.
+ */
 export async function sendBillingWebhook(
   targetUrl: string,
   signedPayloadJwt: string,

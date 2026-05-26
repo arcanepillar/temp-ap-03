@@ -3,7 +3,7 @@
 - Scope: `app-specific`
 - Status: `active`
 - Last reviewed: `2026-04-19`
-- Canonical sources: `context/**`, `hooks/**`, `lib/**`, `app/components/**`, `app/api/**`
+- Canonical sources: `context/**`, `hooks/**`, `lib/**`, `src/client/components/**`, `src/server/routes/**`
 
 ## Session And Embed Modules
 
@@ -33,7 +33,7 @@ Purpose:
 Why separate from `auth.ts`:
 - cookie/origin/embed rules are related, but not the same thing as BC OAuth or session decoding
 
-### `proxy.ts`
+### the Hono HTML gate
 
 Purpose:
 - cheap HTML gate before React renders
@@ -184,7 +184,7 @@ Why this file is large:
 
 ## UI Surface Modules
 
-### `app/page.tsx` and `app/components/feature-home/feature-home.tsx`
+### `src/client/App.tsx` and `src/client/components/feature-home/feature-home.tsx`
 
 Purpose:
 - current entry point and top-level navigation surface
@@ -192,12 +192,12 @@ Purpose:
 Important detail:
 - this replaced the older single-screen shell as the main start route
 
-### `app/(features)/layout.tsx`, `AppHeader`, `AppNav`
+### `src/client/features/layout.tsx`, `AppHeader`, `AppNav`
 
 Purpose:
 - persistent shell around feature routes
 
-### Tab / page components under `app/components/page-duplicator/**`
+### Tab / page components under `src/client/components/page-duplicator/**`
 
 Purpose:
 - own per-feature local selection state and interaction flow
@@ -211,7 +211,7 @@ Examples:
 
 ## Legacy / Transitional Pieces
 
-### `app/components/page-duplicator/page-duplicator.tsx`
+### `src/client/components/page-duplicator/page-duplicator.tsx`
 
 Status:
 - no longer the active route entry

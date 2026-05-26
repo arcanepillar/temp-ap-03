@@ -14,10 +14,10 @@ avoiding dead ends.
 
 Build:
 
-- `app/layout.tsx`
+- `src/client/main.tsx`
 - `context/session.tsx`
 - `context/app-shell.tsx`
-- `proxy.ts`
+- the Hono HTML gate
 
 Why first:
 
@@ -54,11 +54,11 @@ Build:
 
 - `types/content.ts`
 - `lib/services/bigcommerce-content.ts`
-- `app/api/bc/channels`
-- `app/api/bc/entities`
-- `app/api/bc/regions`
-- `app/api/bc/page-snapshot`
-- `app/api/bc/pages`
+- `src/server/routes/bc/channels`
+- `src/server/routes/bc/entities`
+- `src/server/routes/bc/regions`
+- `src/server/routes/bc/page-snapshot`
+- `src/server/routes/bc/pages`
 
 Why now:
 
@@ -66,7 +66,7 @@ Why now:
 
 Historical note:
 
-- an older preview spike also added `app/api/bc/widget-preview`, but that feature is removed from
+- an older preview spike also added `src/server/routes/bc/widget-preview`, but that feature is removed from
   the current product and should be treated as optional future work, not a rebuild prerequisite
 
 ## Stage 4: Full-Copy Product Slice
@@ -75,7 +75,7 @@ Build:
 
 - `types/duplication.ts`
 - `lib/services/duplication.ts`
-- `app/api/bc/duplicate`
+- `src/server/routes/bc/duplicate`
 - `hooks/use-duplicate.ts`
 - `DuplicateTab`
 
@@ -115,7 +115,7 @@ Why before advanced editor:
 Build:
 
 - feature-home entry at `/`
-- `app/(features)/layout.tsx`
+- `src/client/features/layout.tsx`
 - `AppHeader`
 - `AppNav`
 

@@ -1,48 +1,26 @@
+import {
+    canUseFeature,
+    centsToDollars,
+    getChannelAddonPriceCents,
+    getPlan,
+} from '@arcane/billing';
 import type { PlanTier, PlanFeatures } from '../../types';
+import {
+    DUPLICATOR_PLAN_FEATURES,
+    duplicatorBillingCatalog,
+    mapProductLevelToPlanTier,
+} from '@/lib/billing/catalog';
 
 /**
  * Canonical plan feature matrix shared by API enforcement and UI affordances.
  */
-export const PLAN_LIMITS: Record<PlanTier, PlanFeatures> = {
-    free: {
-        maxDuplications: 5,
-        selectiveWidgets: false,
-        dragDrop: false,
-        rearrange: false,
-        multiDestination: false,
-        maxChannels: 1,
-    },
-    starter: {
-        maxDuplications: Infinity,
-        selectiveWidgets: false,
-        dragDrop: false,
-        rearrange: false,
-        multiDestination: false,
-        maxChannels: null, // unlimited with add-ons
-    },
-    pro: {
-        maxDuplications: Infinity,
-        selectiveWidgets: true,
-        dragDrop: true,
-        rearrange: true,
-        multiDestination: false,
-        maxChannels: null,
-    },
-    plus: {
-        maxDuplications: Infinity,
-        selectiveWidgets: true,
-        dragDrop: true,
-        rearrange: true,
-        multiDestination: true,
-        maxChannels: null,
-    },
-};
+export const PLAN_LIMITS: Record<PlanTier, PlanFeatures> = DUPLICATOR_PLAN_FEATURES;
 
 // Additional channel pricing: 50% of the base plan rate.
 export const PLAN_BASE_PRICES: Record<Exclude<PlanTier, 'free'>, number> = {
-    starter: 19,
-    pro: 49,
-    plus: 79,
+    starter: centsToDollars(getPlan(duplicatorBillingCatalog, 'starter')?.prices.MONTH?.amountCents ?? 0),
+    pro: centsToDollars(getPlan(duplicatorBillingCatalog, 'pro')?.prices.MONTH?.amountCents ?? 0),
+    plus: centsToDollars(getPlan(duplicatorBillingCatalog, 'plus')?.prices.MONTH?.amountCents ?? 0),
 };
 
 export const CHANNEL_ADDON_RATE = 0.5;
@@ -53,7 +31,8 @@ export const CHANNEL_ADDON_RATE = 0.5;
  */
 export function getChannelAddonPrice(tier: PlanTier): number {
     if (tier === 'free') return 0;
-    return PLAN_BASE_PRICES[tier] * CHANNEL_ADDON_RATE;
+    const plan = getPlan(duplicatorBillingCatalog, tier);
+    return plan ? centsToDollars(getChannelAddonPriceCents(plan, 'MONTH')) : 0;
 }
 
 /**
@@ -70,13 +49,12 @@ export function canPerformAction(
     tier: string,
     action: 'selective' | 'dragDrop' | 'rearrange' | 'history' | 'multiDestination',
 ): boolean {
-    const features = getPlanFeatures(tier);
     switch (action) {
-        case 'selective':         return features.selectiveWidgets;
-        case 'dragDrop':          return features.dragDrop;
-        case 'rearrange':         return features.rearrange;
-        case 'multiDestination':  return features.multiDestination;
-        case 'history':           return tier === 'starter' || tier === 'pro' || tier === 'plus';
+        case 'selective':         return canUseFeature(duplicatorBillingCatalog, tier, 'selectiveWidgets');
+        case 'dragDrop':          return canUseFeature(duplicatorBillingCatalog, tier, 'dragDrop');
+        case 'rearrange':         return canUseFeature(duplicatorBillingCatalog, tier, 'rearrange');
+        case 'multiDestination':  return canUseFeature(duplicatorBillingCatalog, tier, 'multiDestination');
+        case 'history':           return getPlanFeatures(tier).maxDuplications === Infinity;
         default:                  return false;
     }
 }
@@ -86,9 +64,8 @@ export function canPerformAction(
  * normalized tier names.
  */
 export function mapPlanIdToTier(planId: string): PlanTier {
-    const map: Record<string, PlanTier> = {};
-    if (process.env.BC_PLAN_ID_STARTER) map[process.env.BC_PLAN_ID_STARTER] = 'starter';
-    if (process.env.BC_PLAN_ID_PRO)     map[process.env.BC_PLAN_ID_PRO]     = 'pro';
-    if (process.env.BC_PLAN_ID_PLUS)    map[process.env.BC_PLAN_ID_PLUS]    = 'plus';
-    return map[planId] ?? 'free';
+    if (planId && process.env.BC_PLAN_ID_STARTER === planId) return 'starter';
+    if (planId && process.env.BC_PLAN_ID_PRO === planId) return 'pro';
+    if (planId && process.env.BC_PLAN_ID_PLUS === planId) return 'plus';
+    return mapProductLevelToPlanTier(planId);
 }

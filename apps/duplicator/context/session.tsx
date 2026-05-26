@@ -9,7 +9,7 @@ import {
     useEffect,
     useMemo,
 } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/navigation';
 import { bigCommerceSDK } from '../scripts/bcSdk';
 
 interface SessionContextValue {
@@ -31,12 +31,13 @@ const SessionContext = createContext<SessionContextValue>({
 });
 
 /**
- * `useSearchParams()` participates in Next.js request-time rendering, so keep it behind
- * a Suspense boundary and expose only the stable app context the client needs.
+ * Exposes only the stable app context the client needs, preserving the BigCommerce
+ * context query parameter across internal SPA navigation.
  */
 function SessionInner({ children }: PropsWithChildren) {
     const searchParams = useSearchParams();
     const context = searchParams?.get('context') ?? '';
+    const channel = searchParams?.get('channel') ?? '';
 
     useEffect(() => {
         // BigCommerce injects the embedded-app shell after mount; this should never run
@@ -56,6 +57,12 @@ function SessionInner({ children }: PropsWithChildren) {
             nextQuery.context = context;
         }
 
+        // Preserve the active channel across navigation so AppShellProvider always
+        // reads the correct channel from the URL and never falls back to channel 1.
+        if (channel) {
+            nextQuery.channel = channel;
+        }
+
         if (query) {
             Object.entries(query).forEach(([key, value]) => {
                 if (value !== undefined && value !== null) {
@@ -67,13 +74,13 @@ function SessionInner({ children }: PropsWithChildren) {
         return Object.keys(nextQuery).length
             ? { pathname, query: nextQuery }
             : { pathname };
-    }, [context]);
+    }, [context, channel]);
 
     const value = useMemo(() => ({
         isReady: true,
         context,
         withContext,
-    }), [context, withContext]);
+    }), [context, channel, withContext]);
 
     return (
         <SessionContext.Provider value={value}>

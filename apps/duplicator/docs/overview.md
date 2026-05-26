@@ -2,14 +2,14 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-04-19`
-- Canonical sources: `app/page.tsx`, `app/(features)/**`, `app/components/**`, `app/api/**`, `lib/services/**`
+- Last reviewed: `2026-05-16`
+- Canonical sources: `src/client/App.tsx`, `src/client/features/**`, `src/client/components/**`, `src/server/routes/**`, `lib/services/**`
 
 ## Summary
 
 This app is an embedded BigCommerce admin tool centered on page-widget duplication, but it now
 ships as a small feature suite rather than a single screen. `/` renders a feature-home grid, and
-each workflow lives on its own route under `app/(features)/`.
+each workflow lives on its own route in the Hono-served React SPA.
 
 ## Product Shape
 
@@ -30,16 +30,16 @@ each workflow lives on its own route under `app/(features)/`.
 
 ## Backend Shape
 
-- `app/api/bc/*`: BigCommerce content and catalog proxies
-- `app/api/billing/*`: hosted checkout creation, scheduled changes, cancellation, return redirect,
+- `src/server/routes/bc.ts`: BigCommerce content and catalog proxies
+- `src/server/routes/billing.ts`: hosted checkout creation, scheduled changes, cancellation, return redirect,
   webhook reconciliation, and pending-change recovery
-- `app/api/plan`, `app/api/history`, `app/api/restore/*`, and `app/api/layouts/*`: entitlement,
+- `src/server/routes/plan.ts`, `history.ts`, `restore.ts`, and `layouts.ts`: entitlement,
   history, restore, export/import workflows
 - `lib/services/bigcommerce-content.ts`: server-side wrappers over BC content/catalog APIs
 - `lib/services/duplication.ts`: snapshot normalization, global-region filtering, payload assembly,
   merge behavior, and widget counting
 - `lib/services/destination-draft.ts`: draft-editor conversion and mutation helpers
-- `lib/services/billing/*`: pricing, change classification, GraphQL billing client, and plan reconciliation
+- `lib/services/billing/*`: pricing, change classification, shared GraphQL billing wrapper, and plan reconciliation
 
 ## Canonical App Docs
 

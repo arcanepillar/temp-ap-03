@@ -50,6 +50,57 @@ Before working in any app:
 | Cross-app context            | `knowledge/apps/` — per-app summaries                               |
 | Package reference            | `knowledge/packages/` — package API summaries                       |
 
+## Root Commands
+
+```bash
+# Dev servers
+pnpm dev:website          # website dev server
+pnpm dev:cms              # CMS dev server
+pnpm dev:duplicator       # duplicator app dev server
+pnpm dev:widgets          # widgets app dev server
+pnpm dev:widget-creator   # widget-creator app dev server
+pnpm dev:platform-api     # platform API dev server (port 4020)
+pnpm dev:billing-server   # billing server dev server
+
+# Build
+pnpm build                # build all apps
+pnpm build:website        # build website
+pnpm build:cms            # build CMS
+pnpm build:duplicator     # build duplicator
+pnpm build:widgets        # build widgets
+pnpm build:widget-creator # build widget-creator
+pnpm build:platform-api   # build platform API
+pnpm build:packages       # build shared packages only
+
+# Other
+pnpm lint                 # lint all apps
+pnpm typecheck            # typecheck all apps
+pnpm test                 # run all tests
+```
+
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove this section. These are standing project rules. -->
+
+All code must be commented at a senior-developer level:
+
+- **Functions, methods, classes, and modules**: add a JSDoc/TSDoc comment explaining *what it does* and *why it exists* (constraints, platform quirks, design decisions).
+- **Inside function bodies**: comment any logic that would surprise a reader — BigCommerce-specific gotchas, non-obvious invariants, workarounds, side effects, or subtle control flow.
+- **Skip**: anything fully self-explanatory from the name and types alone.
+- Comment the **intent and the why**, not line-by-line mechanics.
+
+```ts
+/**
+ * Fetches the active subscription for a store.
+ * Uses platform-api snapshot rather than hitting BC directly — avoids
+ * rate limits on the billing endpoint during high-traffic installs.
+ */
+async function getSubscription(storeHash: string) { ... }
+
+// BC returns 404 (not 409) when a duplicate channel name exists
+if (error.status === 404) { ... }
+```
+
 ## Rules
 
 - BigCommerce only. No Shopify, no generic e-commerce patterns.

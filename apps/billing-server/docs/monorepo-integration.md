@@ -11,37 +11,33 @@ from `PLAN.md` are complete. The remaining work is monorepo housekeeping and dev
 
 ## Priority 1 — npm → pnpm & Workspace Wiring
 
-- [ ] **Switch package manager to pnpm**
-  - App currently has `package-lock.json`. Delete it, run `pnpm install` to generate `pnpm-lock.yaml`.
+- [x] **Switch package manager to pnpm**
+  - Deleted `package-lock.json`, ran `pnpm install` to generate `pnpm-lock.yaml`.
 
-- [ ] **Add to root workspace `package.json` scripts**
-  - Add `"dev:billing": "pnpm --filter billing-server dev"` for convenience.
+- [x] **Add to root workspace `package.json` scripts**
+  - Added `"dev:billing-server": "pnpm --filter @arcane/billing-server dev"`.
 
 ---
 
 ## Priority 2 — Developer Experience
 
-- [ ] **Add `.env.example`** documenting all supported env vars:
-  - `PORT` (default 4010)
-  - `APPLICATION_ID`
-  - `WEBHOOK_TARGET_URL`
-  - `WEBHOOK_SIGNING_SECRET`
+- [x] **Add `.env.example`** documenting all supported env vars
 
-- [ ] **Add to root workspace README / docs** a section on how to run billing-server for local testing
-  - Point `BC_UNIFIED_BILLING_API_URL=http://localhost:4010/graphql` in BC app `.env`
+- [x] **Add to root workspace README / docs** a section on how to run billing-server for local testing
+  - Point `BC_UNIFIED_BILLING_API_URL=http://localhost:4010` in BC app `.env`; the shared billing client normalizes that origin to `/accounts/{partnerAccountUuid}/graphql`
 
-- [ ] **Verify prisma config works in monorepo**
-  - Check `prisma.config.ts` paths are correct relative to new location in `apps/billing-server/`
+- [x] **Verify prisma config works in monorepo**
+  - Verified `prisma.config.ts` from the workspace root with `pnpm --filter @arcane/billing-server exec prisma validate`.
+  - Verified TypeScript with `pnpm --filter @arcane/billing-server typecheck`.
 
 ---
 
 ## Priority 3 — Documentation
 
-- [ ] **Create `docs/usage.md`** — how to start the server, what each admin dashboard section does,
+- [x] **Create `docs/usage.md`** — how to start the server, what each admin dashboard section does,
   how to simulate trial expiry, renewals, and cancellations
 
-- [ ] **Update `knowledge/bigcommerce/unified-billing-api.md`** with any gaps or corrections
-  discovered during implementation. Mark previously "unconfirmed" items as confirmed or not.
+- [x] **Update `knowledge/bigcommerce/unified-billing-api.md`** with gaps and corrections from implementation — done 2026-05-06. Updated items: plan_id mapping via BC_PLAN_ID_* env vars (item 1); 24-hour checkout auto-expiry (item 3); TRIALING fully impl'd, PAST_DUE requires manual admin action (item 4); renewal behavior confirmed — MONTH=30d, ANNUAL=365d, QUARTER=90d, SEMIANNUAL=180d, ONCE=no renewal (item 6); trialDays:0 treated same as omitted by falsy check (item 8); one-sub-per-store not enforced at DB level (item 9); ONCE currentPeriodEnd set once, never renewed (item 10).
 
 ---
 

@@ -32,6 +32,14 @@ pnpm test:e2e                 # Playwright E2E tests
 pnpm payload [command]        # Payload CLI
 ```
 
+## Comment Rules
+
+<!-- IMPORTANT: Do not remove. Standing project rule. -->
+- All code must be commented at a senior-developer level: JSDoc/TSDoc on every function, method,
+  class, and module explaining what it does and why. Inside function bodies, comment any
+  non-obvious invariants, workarounds, or subtle control flow. Comment intent and the why —
+  not line-by-line mechanics.
+
 ## Conventions
 
 - Payload 3.x patterns apply — read Payload docs before changing collection shape.

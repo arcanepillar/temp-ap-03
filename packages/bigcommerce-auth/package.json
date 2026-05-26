@@ -1,0 +1,34 @@
+{
+  "name": "@arcane/bigcommerce-auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json",
+    "prepublishOnly": "pnpm build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "pnpm": ">=10"
+  },
+  "dependencies": {
+    "jsonwebtoken": "^9.0.3",
+    "node-bigcommerce": "github:bigcommerce/node-bigcommerce"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^20",
+    "next": "16.2.1",
+    "typescript": "^5",
+    "vitest": "^4.1.4"
+  }
+}

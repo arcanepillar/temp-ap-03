@@ -1,76 +1,62 @@
 # Cloudflare Setup — apps/website
 
-The Next.js website is deployed to Cloudflare Pages using the `@cloudflare/next-on-pages` adapter (or Cloudflare's native Next.js support).
+The Next.js website deploys to Cloudflare Workers through `@opennextjs/cloudflare`. Use this path
+for SSR/ISR-style Next.js routes that fetch CMS content at runtime. Static-only Next.js sites can
+use Cloudflare Pages separately, but this app is not configured as a static export.
 
-## Initial Setup
+## Worker Configuration
 
-1. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → **Pages** → **Connect to Git**.
-2. Select the monorepo repository.
-3. Set **Root directory** to `apps/website`.
-4. Framework preset: **Next.js**.
+The website owns its Cloudflare config in `apps/website/`.
 
-### Build Settings
+| Item           | Value                                         |
+| -------------- | --------------------------------------------- |
+| Worker name    | `arcane-and-pillar-website`                   |
+| Main entry     | `.open-next/worker.js`                        |
+| Static assets  | `.open-next/assets` bound as `ASSETS`         |
+| ISR cache      | R2 bucket bound as `NEXT_INC_CACHE_R2_BUCKET` |
+| ISR queue      | Durable Object binding `NEXT_CACHE_DO_QUEUE`  |
+| Self reference | Service binding `WORKER_SELF_REFERENCE`       |
 
-| Setting | Value |
-|---------|-------|
-| Build command | `pnpm build` |
-| Build output directory | `.next` |
-| Root directory | `apps/website` |
-| Node.js version | 20.x |
-| Package manager | pnpm |
+The R2 bucket name is `arcane-website-next-cache`.
 
-Cloudflare Pages automatically installs pnpm if `packageManager` is set in `package.json`. Alternatively, set env var `ENABLE_EXPERIMENTAL_COREPACK=1`.
-
-## Environment Variables
-
-Set in Pages → project → Settings → Environment variables:
-
-```
-NEXT_PUBLIC_CMS_URL     # https://your-cms.up.railway.app
-CMS_API_TOKEN           # optional — bearer token for protected CMS endpoints
-```
-
-Add variables to both **Production** and **Preview** environments (preview can point to a staging CMS instance).
-
-## Custom Domain
-
-1. Pages project → Custom domains → Add domain.
-2. If your domain is on Cloudflare DNS, the record is created automatically.
-3. If external DNS, add a CNAME pointing to `<project>.pages.dev`.
-
-## Deployment
-
-### From CLI
+## Commands
 
 ```bash
 cd apps/website
-pnpm build
-npx wrangler pages deploy .next --project-name=arcane-and-pillar-website
+pnpm dev       # Next dev server
+pnpm build     # Next build only
+pnpm preview   # OpenNext build + Wrangler local runtime
+pnpm deploy    # OpenNext build + Cloudflare deploy
+pnpm upload    # OpenNext build + upload a Worker version
 ```
 
-### From GitHub (recommended)
+Use `pnpm preview` before deployment when testing Worker-specific behavior. `pnpm dev` runs the
+normal Next.js development server and is faster for local UI/content work.
 
-Cloudflare Pages auto-deploys on every push to `main`. Preview deployments are created for every PR.
+## Environment Variables
 
-## Branch Strategy
+Set these in Cloudflare Workers build/runtime settings:
 
-| Git branch | Cloudflare environment | URL |
-|------------|----------------------|-----|
-| `main` | Production | `arcane-and-pillar.pages.dev` / custom domain |
-| PR branches | Preview | `<branch>.<project>.pages.dev` |
+```txt
+NEXT_PUBLIC_CMS_URL     # https://your-cms.up.railway.app
+NEXT_PUBLIC_SITE_URL    # https://arcanepillar.com
+```
 
-## Edge vs Node.js Runtime
+`NEXT_PUBLIC_SITE_URL` is optional locally and defaults to `https://arcanepillar.com`.
 
-Cloudflare Pages runs Next.js in an edge-compatible runtime. Avoid Node.js-only APIs (`fs`, `net`, etc.) in route handlers or middleware. The content client uses `fetch`, which is fully compatible.
+## Cache Behavior
 
-## Cache Purging
+- Next.js fetches CMS content through `@arcane/content-client` with time-based revalidation.
+- OpenNext stores ISR/data cache entries in R2 through `NEXT_INC_CACHE_R2_BUCKET`.
+- Time-based revalidation is coordinated through the `NEXT_CACHE_DO_QUEUE` Durable Object.
+- Static build assets under `/_next/static/*` are served with immutable cache headers from
+  `public/_headers`.
 
-Cloudflare caches static assets automatically. To purge:
+Do not add tag-based/on-demand revalidation until
+[`ADR 0005`](../decisions/0005-cms-revalidation.md) is approved and the required D1 or Durable
+Object tag-cache binding is provisioned.
 
-- Manually: Cloudflare dashboard → Caching → Purge cache.
-- On deploy: Cloudflare Pages automatically purges the project's cache on each deployment.
-- Programmatically: Use the Cloudflare API (see caching.md for details).
+## Custom Domain
 
-## Workers & KV (optional future use)
-
-If edge caching of CMS responses becomes necessary, Cloudflare Workers + KV can cache the `/app-content` responses at the edge before the Next.js layer sees them.
+Attach the production domain to the Worker route in Cloudflare. Keep DNS and route ownership in
+Cloudflare so cache purge, Workers assets, and preview deployments remain managed in one platform.

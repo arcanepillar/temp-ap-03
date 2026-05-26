@@ -1,7 +1,7 @@
 # Page Duplicator App Docs
 
 An embedded BigCommerce admin tool for duplicating, editing, rearranging, and restoring page
-widget content across channels and templates.
+widget content within the selected channel.
 
 ## App Docs
 

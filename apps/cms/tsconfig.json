@@ -1,4 +1,5 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "baseUrl": ".",
     "lib": [
@@ -7,10 +8,9 @@
       "ES2022"
     ],
     "allowJs": true,
-    "skipLibCheck": true,
-    "strict": true,
     "noEmit": true,
-    "esModuleInterop": true,
+    "declaration": false,
+    "declarationMap": false,
     "module": "esnext",
     "moduleResolution": "bundler",
     "resolveJsonModule": true,

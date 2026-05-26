@@ -2,7 +2,7 @@
 
 - Scope: `workspace-shared`
 - Status: `active`
-- Last reviewed: `2026-04-25`
+- Last reviewed: `2026-05-06`
 - Source: Official BC docs repo (github.com/bigcommerce/docs), Postman collection (postman-collection.mdx), example-queries.mdx
 
 ## Overview
@@ -442,32 +442,35 @@ BC_APPLICATION_ID=          # Numeric app ID from Developer Portal (e.g. 16267)
                             # Client formats this as bc/account/product/{BC_APPLICATION_ID}
 BC_PARTNER_ACCOUNT_UUID=    # UUID of the partner account that owns the app
 BC_ACCOUNT_API_TOKEN=       # Account-level API token (not store-level)
-BC_UNIFIED_BILLING_API_URL= # Optional: override to point at local billing test server
-BC_PLAN_ID_STARTER=         # plan_id values from webhook payload → map to internal tiers
+BC_UNIFIED_BILLING_API_URL= # Optional: override API origin; use http://localhost:4010 for local billing test server
+BC_PLAN_ID_STARTER=         # Optional provider productLevel alias for app catalog plan key "starter"
 BC_PLAN_ID_PRO=
 BC_PLAN_ID_PLUS=
 ```
 
 `BC_APPLICATION_ID` is the **numeric** ID, not an arbitrary string. The client wraps it: `bc/account/product/${BC_APPLICATION_ID}`.
+`BC_UNIFIED_BILLING_API_URL` should normally be an origin such as `https://api.bigcommerce.com`
+or `http://localhost:4010`. The shared client normalizes origin, `/accounts/{partnerAccountUuid}`,
+and full `/accounts/{partnerAccountUuid}/graphql` forms before sending the GraphQL request.
 
 ---
 
 ## Known Unknowns / Unconfirmed Details
 
-The following were NOT explicitly documented in public sources and should be verified against the real BC API or partner support:
+The following have not been explicitly documented in public sources and should be verified against the real BC API or partner support. Items marked **[impl]** are consistent with the billing server implementation but have not been verified against the live BC API.
 
-1. **Webhook format** — Payload fields inferred from app code, not official docs. Assumed format: JWT-signed body `{ signed_payload_jwt }` decoding to `{ store_hash, data: { subscription: { id, status, plan_id, current_period_end, trial_ends_at, channel_count } } }`. The `plan_id` is assumed to equal the `productLevel` set when creating the subscription.
-2. **Webhook events** — Which events trigger a webhook? Assumed: subscription created, updated, cancelled, renewed. Not confirmed.
-3. **Checkout status `ABANDONED` and `EXPIRED`** — Not shown in official examples. Only `PENDING` and `COMPLETE` are confirmed.
-4. **`TRIALING`, `PAST_DUE` statuses** — Referenced but not shown in real subscription data.
-5. **Redirect query params** — Whether BC appends any params to `redirectUrl` on checkout completion is not documented.
-6. **Subscription renewal** — Does BC automatically renew subscriptions and send webhooks when `currentPeriodEnd` passes?
-7. **`PAST_DUE → SUSPENDED → CANCELLED` lifecycle timing** — Grace period details not documented.
-8. **`trialDays: 0`** — Whether 0 and omitted are equivalent, or if 0 must be explicit.
-9. **One-subscription-per-store rule** — Documented as a design principle but enforcement details unclear.
-10. **`currentPeriodEnd` for ONCE interval** — Whether it's set and what value.
-11. **`productLevel` empty string** — Shown in production data; confirmed that it can be empty.
-12. **Scope filter format** — We inferred `"scopeId": "bc/account/scope/{hash}"` from the subscription response format; Postman collection shows this pattern but does not have an explicit filter example for scope.
+1. **Webhook format** — **[impl]** Payload structure is fully documented in `billing-webhooks.md` and mirrors the billing server implementation: JWT-signed body `{ signed_payload_jwt }` decoding to `{ store_hash, data: { subscription: { id, status, plan_id, current_period_end, trial_ends_at, channel_count } } }`. `plan_id` is resolved through each app's billing catalog, with optional `BC_PLAN_ID_*` aliases for deployed provider product levels. Empty product levels map to free; unknown non-empty values fail closed and should be tracked through reconciliation metadata. `channel_count` is hardcoded `1`. Still verify against live BC sandbox.
+2. **Webhook events** — Which events trigger a webhook? Assumed: subscription created, status changed, cancelled, renewed. Not confirmed.
+3. **Checkout status `ABANDONED` and `EXPIRED`** — **[impl]** Billing server normalizes and stores both. Consistent with real API behavior but not shown in official examples. Only `PENDING` and `COMPLETE` are confirmed from BC docs. Billing server auto-expires `PENDING` checkouts after 24 hours (checked on each GraphQL read) and emits `ABANDONED` via an explicit admin action.
+4. **`TRIALING`, `PAST_DUE` statuses** — Referenced in BC docs. `TRIALING` is fully implemented: checkouts with `trialDays > 0` create a `TRIALING` subscription; lifecycle processing auto-transitions `TRIALING → ACTIVE` when `trialEndsAt` passes and fires a webhook. `PAST_DUE` and `SUSPENDED` are accepted enum values but BC's automatic transition logic (e.g. failed payment → `PAST_DUE`) is not implemented in the billing server — status changes require manual admin action. Verify actual transition triggers against live BC sandbox.
+5. **Redirect query params** — No params appended in the billing server's implementation. Assumed BC behaves the same; not officially documented.
+6. **Subscription renewal** — **[impl]** Billing server renews `ACTIVE` subscriptions when `currentPeriodEnd` is reached and no cancellation is pending. Renewal advances `currentPeriodEnd` from the previous period end (not from now) by: `MONTH`=30d, `ANNUAL`=365d, `QUARTER`=90d, `SEMIANNUAL`=180d. `ONCE` subscriptions are never renewed. A webhook fires after each renewal cycle. Whether BC auto-renews in production and the exact timing/webhook trigger are still unconfirmed.
+7. **`PAST_DUE → SUSPENDED → CANCELLED` lifecycle timing** — Grace period details not documented. Billing server does not auto-transition through these states; they must be set manually via admin API.
+8. **`trialDays: 0`** — **[impl]** Billing server stores `trialDays: 0` explicitly (not as `null`), but checkout approval uses a falsy check (`checkout.trialDays ? addDays(...) : null`), so `trialDays: 0` produces the same outcome as omitting it: `status = 'ACTIVE'`, no trial period. Whether the real BC API distinguishes between `0` and omitted is unconfirmed.
+9. **One-subscription-per-store rule** — Documented as a design principle. Billing server does not enforce a single-subscription limit at the DB level — the `StoreScope` table only enforces that a given scope belongs to one merchant account. App code is responsible for checking for an existing active subscription before creating a new checkout.
+10. **`currentPeriodEnd` for ONCE interval** — **[impl]** Billing server always sets `currentPeriodEnd` to `now + defaultPeriodDays` on checkout approval regardless of billing interval. `ONCE` subscriptions are excluded from period renewal, so `currentPeriodEnd` is set once and never advanced. Whether the real BC API behaves the same is unconfirmed.
+11. **`productLevel` empty string** — Shown in production data; confirmed that it can be empty. Billing server maps empty string to `'free'` — match this in all client code.
+12. **Scope filter format** — **[impl]** Billing server accepts `"scopeId": "bc/account/scope/{hash}"` as a filter input (stripping prefix). Postman collection shows this pattern; no explicit filter example in official docs.
 
 ## Related Docs
 

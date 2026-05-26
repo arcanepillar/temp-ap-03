@@ -1,6 +1,6 @@
 # Duplicator — Monorepo Integration Todos
 
-Last updated: 2026-04-29
+Last updated: 2026-04-30
 
 ## Context
 
@@ -12,86 +12,72 @@ integration steps are needed to work cleanly in the monorepo.
 
 ## Priority 0 — Migrate Product Docs from `knowledge/apps/` (URGENT)
 
-The detailed product docs for this app were copied into `knowledge/apps/page-duplicator/` from
-the old structure. They must move to `apps/duplicator/docs/` — product docs belong in the app,
-not in the shared knowledge layer.
-
-Files to migrate (use `git mv` to preserve history):
-
-```
-knowledge/apps/page-duplicator/overview.md       → apps/duplicator/docs/overview.md
-knowledge/apps/page-duplicator/features.md       → apps/duplicator/docs/features.md
-knowledge/apps/page-duplicator/workflows.md      → apps/duplicator/docs/workflows.md
-knowledge/apps/page-duplicator/data-model.md     → apps/duplicator/docs/data-model.md
-knowledge/apps/page-duplicator/api-surface.md    → apps/duplicator/docs/api-surface.md
-knowledge/apps/page-duplicator/security.md       → apps/duplicator/docs/security.md
-knowledge/apps/page-duplicator/backlog.md        → apps/duplicator/docs/backlog.md
-knowledge/apps/page-duplicator/known-gaps.md     → apps/duplicator/docs/known-gaps.md
-knowledge/apps/page-duplicator/live-billing-sandbox-checklist.md → apps/duplicator/docs/live-billing-sandbox-checklist.md
-knowledge/apps/page-duplicator/index.md          → apps/duplicator/docs/index.md
-knowledge/apps/page-duplicator/progress/         → apps/duplicator/docs/progress/
-knowledge/apps/page-duplicator/deep-dive/        → apps/duplicator/docs/deep-dive/
-```
-
-After migration: delete `knowledge/apps/page-duplicator/` directory.
-
-- [ ] **Run git mv for all files above** (preserves git history)
-- [ ] **Update any cross-links** in the migrated files that reference `../apps/page-duplicator/` → `./`
-- [ ] **Update `apps/duplicator/CLAUDE.md` and `AGENTS.md`** doc paths (already set to `docs/` — verify match)
+- [x] Docs already present in `apps/duplicator/docs/` — migration was completed before this session.
+- [x] `knowledge/apps/page-duplicator/` directory no longer exists (only one-pager `knowledge/apps/duplicator.md` remains).
 
 ---
 
 ## Priority 1 — Fix Broken Paths & npm → pnpm
 
-- [ ] **Switch package manager to pnpm**
-  - App currently has `package-lock.json` (npm). Add `pnpm` to `package.json` engines.
-  - Delete `package-lock.json`, run `pnpm install` to generate `pnpm-lock.yaml`.
-  - Update `npm run *` commands in docs and this file to `pnpm run *`.
+- [x] **Switch package manager to pnpm**
+  - Deleted `package-lock.json`. Added `"engines": { "pnpm": ">=10" }` to `package.json`.
+  - Ran `pnpm install` from repo root — workspace lockfile updated.
+  - Updated all `npm run *` commands in `CLAUDE.md` to `pnpm *`.
 
-- [ ] **Add to root workspace `package.json` scripts**
-  - Add `"dev:duplicator": "pnpm --filter duplicator dev"` to root `package.json`.
+- [x] **Package renamed `"duplicator"` → `"@arcane/duplicator"`**
+  - Added `typecheck` script. Updated root `package.json` filter and added `build:duplicator`.
 
-- [ ] **Verify `tsconfig.json` paths are monorepo-safe**
-  - Check that no absolute paths point to old sibling directory locations.
+- [x] **Verify `tsconfig.json` paths are monorepo-safe**
+  - Paths only use relative `"./*"` — no old absolute paths.
 
 ---
 
 ## Priority 2 — Adopt Shared Packages (when ready)
 
-- [ ] **Extract `lib/auth.ts` pattern → `@arcane/bigcommerce-auth`**
-  - `widgets` has the same auth code. Once `@arcane/bigcommerce-auth` is published in the
-    monorepo, replace `lib/auth.ts` with the package import.
-  - Do not extract prematurely — wait for the package to be created.
+- [x] **Extract `lib/auth.ts` pattern → `@arcane/bigcommerce-auth`**
+  - `lib/auth.ts` is now a compatibility wrapper around the shared package.
 
-- [ ] **Extract `proxy.ts` → `@arcane/embed` (or part of `@arcane/bigcommerce-auth`)**
-  - Same pattern as `widgets/proxy.ts`. Extract when ready.
+- [x] **Extract the Hono HTML gate → `@arcane/embed`**
+  - the Hono HTML gate, cookie helpers, and embed-origin checks now come from the shared package.
 
-- [ ] **Use `@arcane/ui` for any shared design components**
-  - Currently has its own component patterns. Audit overlap with website UI needs.
+- [x] **Use `@arcane/ui` for shared design components**
+  - Common shadcn primitives are re-exported from local `components/ui/*` wrappers.
+
+- [x] **Use `@arcane/bigcommerce-billing` for portable Unified Billing helpers**
+  - The GraphQL client and subscription mapping helpers now live in the shared package.
+
+- [x] **Use `@arcane/app-shell` for shared channel/plan shell state**
+  - App-specific headers/nav remain local; the shared context state is centralized.
 
 ---
 
 ## Priority 3 — Platform API Integration
 
-These items are future work per `knowledge/architecture.md`.
+- [x] **Register installs in shared platform DB**
+  - Install/load/uninstall callbacks now sync install status through `@arcane/platform-client`.
+  - The sync is non-fatal; the app-local DB remains the operational source if Platform API is unavailable.
+  - Platform writes now use the app-local `PlatformSyncEvent` outbox and `/api/internal/platform-sync`
+    so configured Platform API outages retry instead of being lost.
 
-- [ ] **Register installs in shared platform DB**
-  - When the platform DB is created, write install records there in addition to the app DB.
-  - Read `knowledge/architecture.md` section on the shared Platform DB.
-
-- [ ] **Query Platform API for cross-app store context**
-  - When Platform API is live, replace any cross-app data lookups with Platform API calls.
+- [x] **Query Platform API for cross-app store context**
+  - App backend calls `GET /stores/:storeHash/context?currentApp=duplicator` through `@arcane/platform-client`.
+  - UI only shows targeted cross-sell banners when Platform eligibility is known.
+  - Backend combines CMS app-content with Platform `eligibleCampaignKeys`; public CMS banners render
+    without Platform API, while `campaignKey`-targeted banners are suppressed when eligibility is unknown.
 
 ---
 
 ## Priority 4 — Content / Docs Integration
 
-- [ ] **Move any user-facing docs to `content/docs/duplicator/`**
-  - App-facing user documentation (not AI memory) belongs in `content/docs/`.
-  - Internal AI memory stays in `docs/`.
+- [x] **Move any user-facing docs to `content/docs/duplicator/`**
+  - Created `content/docs/duplicator/getting-started.md` and `features/` docs for duplicate, widget-editor, history-restore, and advanced features.
 
-- [ ] **Add changelogs to `content/changelog/duplicator/`**
-  - Start versioned changelog entries when shipping significant features.
+- [x] **Add changelogs to `content/changelog/duplicator/`**
+  - Created `content/changelog/duplicator/v0.1.0.md` capturing the initial feature set.
+
+- [x] **Use CMS app-content for app banners/promotions**
+  - Added `@arcane/content-client` and optional `CMS_URL` / `NEXT_PUBLIC_CMS_URL` support.
+  - Billing UI renders backend-filtered CMS banners for `billing` and `dashboard` placements.
 
 ---
 
@@ -100,3 +86,11 @@ These items are future work per `knowledge/architecture.md`.
 - [x] App moved to `apps/duplicator/`
 - [x] `CLAUDE.md` and `AGENTS.md` updated with correct monorepo paths (`../../../knowledge/`)
 - [x] Knowledge files updated with app summary at `knowledge/apps/duplicator.md`
+- [x] Product docs migrated to `apps/duplicator/docs/`; `knowledge/apps/page-duplicator/` directory removed
+- [x] Package renamed `"duplicator"` → `"@arcane/duplicator"`; `engines.pnpm` added; `typecheck` script added
+- [x] `package-lock.json` deleted; workspace resolved cleanly under pnpm
+- [x] `build:duplicator` added to root `package.json`; filter references updated to `@arcane/duplicator`
+- [x] Pre-existing TS error fixed (`destChannelId` missing from `DuplicateRequest` type)
+- [x] Pre-existing lint errors fixed (`use-billing-state.ts` — same patterns as widgets)
+- [x] Stable shared foundations extracted into `@arcane/bigcommerce-auth`, `@arcane/embed`,
+  `@arcane/bigcommerce-billing`, `@arcane/app-shell`, and `@arcane/ui`

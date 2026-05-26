@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model PlatformApp {
+  id               String            @id @default(cuid())
+  slug             String            @unique
+  name             String
+  status           String            @default("active")
+  bigcommerceAppId String?           @unique
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  installs         StoreAppInstall[]
+  channels         AppChannel[]
+  subscriptions    SubscriptionSnapshot[]
+  usageSummaries   UsageSummary[]
+}
+
+model Store {
+  id             String            @id @default(cuid())
+  platform       String            @default("bigcommerce")
+  storeHash      String
+  storeUrl       String?
+  storeName      String?
+  ownerEmail     String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  installs       StoreAppInstall[]
+  channels       AppChannel[]
+  subscriptions  SubscriptionSnapshot[]
+  trialRecords   TrialRecord[]
+  usageSummaries UsageSummary[]
+
+  @@unique([platform, storeHash])
+}
+
+model StoreAppInstall {
+  id                   String    @id @default(cuid())
+  storeId              String
+  appId                String
+  platform             String    @default("bigcommerce")
+  storeHash            String
+  status               String
+  accessTokenEncrypted String?
+  scopes               String[]
+  installedAt          DateTime?
+  uninstalledAt        DateTime?
+  lastOpenedAt         DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  app                  PlatformApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  store                Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, appId])
+  @@index([platform, storeHash])
+}
+
+model AppChannel {
+  id                  String      @id @default(cuid())
+  storeId             String
+  appId               String
+  channelId           String
+  channelName         String?
+  channelPlatform     String?
+  platformChannelType String?
+  isPrimary           Boolean     @default(false)
+  isListableFromUi    Boolean     @default(true)
+  siteId              String?
+  siteUrl             String?
+  rawPayload          Json?
+  lastSeenAt          DateTime    @default(now())
+  status              String      @default("active")
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  app                 PlatformApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  store               Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, appId, channelId])
+}
+
+model SubscriptionSnapshot {
+  id                 String         @id @default(cuid())
+  storeId            String
+  appId              String
+  externalId         String?
+  status             String
+  planId             String?
+  planKey            String?
+  productLevel       String?
+  billingInterval    String?
+  priceCents         Int?
+  currencyCode       String?
+  selectedChannelIds Int[]
+  entitlementsJson   Json?
+  catalogVersion     String?
+  reconciliationStatus String?
+  currentPeriodEnd   DateTime?
+  trialEndsAt        DateTime?
+  cancelledAt        DateTime?
+  source             String         @default("bigcommerce")
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  app                PlatformApp    @relation(fields: [appId], references: [id], onDelete: Cascade)
+  store              Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  billingEvents      BillingEvent[]
+
+  @@unique([storeId, appId])
+}
+
+model BillingEvent {
+  id             String                @id @default(cuid())
+  subscriptionId String?
+  eventType      String
+  payload        Json
+  source         String                @default("bigcommerce")
+  createdAt      DateTime              @default(now())
+  subscription   SubscriptionSnapshot? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, createdAt])
+}
+
+model TrialRecord {
+  id        String    @id @default(cuid())
+  storeId   String
+  appSlug   String
+  status    String
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([appSlug, status])
+}
+
+model PromotionRule {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  status    String   @default("draft")
+  rules     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model BannerRule {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  status    String   @default("draft")
+  rules     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model UsageSummary {
+  id          String      @id @default(cuid())
+  storeId     String
+  appId       String
+  periodStart DateTime
+  periodEnd   DateTime
+  metrics     Json
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  app         PlatformApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  store       Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, appId, periodStart, periodEnd])
+}
+
+model AuditEvent {
+  id        String   @id @default(cuid())
+  actorType String
+  actorId   String?
+  action    String
+  target    String?
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  @@index([action, createdAt])
+}

@@ -1,3 +1,21 @@
+/**
+ * GraphQL endpoint handler for the BigCommerce Unified Billing test server.
+ *
+ * BC Unified Billing uses a single POST endpoint per partner account:
+ *   POST /accounts/{partnerAccountUuid}/graphql
+ *
+ * Rather than running a real GraphQL runtime, this module uses heuristic
+ * operation detection on the `operationName` and `query` fields, then
+ * dispatches to the corresponding `StateStore` method. This keeps the
+ * implementation lean and avoids schema/resolver boilerplate for a server
+ * that only needs to replicate four operations.
+ *
+ * All response shapes mirror the real BC Unified Billing API exactly —
+ * any deviation risks breaking the consuming apps in ways that are hard to
+ * catch until they hit the real BC sandbox.
+ *
+ * @see knowledge/bigcommerce/unified-billing-api.md
+ */
 import { Router } from "express";
 
 import { StateStore } from "./state";
@@ -20,6 +38,7 @@ const VALID_INTERVALS = new Set(["MONTH", "ANNUAL", "QUARTER", "SEMIANNUAL", "ON
 // Outputs always emit the namespaced form.
 // ---------------------------------------------------------------------------
 
+/** Removes `prefix` from the start of `value` if present; otherwise returns `value` unchanged. */
 function stripPrefix(value: string, prefix: string): string {
   return value.startsWith(prefix) ? value.slice(prefix.length) : value;
 }
@@ -36,6 +55,15 @@ const toAccountId = (uuid: string) => `bc/account/account/${uuid}`;
 // Error helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * Builds a GraphQL-style error response.
+ *
+ * The real BC Unified Billing API returns HTTP 200 with an `errors` array for
+ * all application-level errors (invalid input, permission denied, not found).
+ * HTTP 4xx is used only for auth/protocol failures. We replicate that
+ * behaviour so consuming code can use the same error-handling path for both
+ * local and production.
+ */
 function graphQlError(message: string) {
   return {
     errors: [{ message }],
@@ -46,6 +74,17 @@ function graphQlError(message: string) {
 // Operation detection
 // ---------------------------------------------------------------------------
 
+/**
+ * Determines which of the four supported operations a request maps to.
+ *
+ * Prefers the explicit `operationName` field (set by well-behaved GraphQL
+ * clients) and falls back to regex heuristics on the `query` string for
+ * clients that omit `operationName` or use non-standard names.
+ *
+ * The FetchCheckout regex `account\s*\{[^}]*checkout\s*\(` is deliberately
+ * narrow to avoid false-positive matches against the `createCheckout` mutation
+ * document, which also contains the word "checkout".
+ */
 function detectOperation(
   operationName: string | undefined,
   query: string,
@@ -72,6 +111,7 @@ function detectOperation(
 // Input parsers
 // ---------------------------------------------------------------------------
 
+/** Type guard: returns true when `value` is a non-null, non-array object. */
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -205,6 +245,11 @@ function parseCreateCheckoutInput(value: unknown): CreateCheckoutInput | null {
   };
 }
 
+/**
+ * Extracts and validates ListSubscriptions filter variables from the GraphQL
+ * request body. Returns an empty object when the input is absent or malformed
+ * rather than throwing — an unfiltered subscription list is a valid response.
+ */
 function parseListSubscriptionsFilters(value: unknown): ListSubscriptionsFilters {
   if (!isObject(value) || !isObject(value.filters)) {
     return {};
@@ -227,6 +272,7 @@ function parseListSubscriptionsFilters(value: unknown): ListSubscriptionsFilters
   return parsed;
 }
 
+/** Extracts optional `first` and `after` pagination fields from GraphQL variables. */
 function parsePagination(value: unknown): { first?: number; after?: string } {
   if (!isObject(value)) return {};
   return {
@@ -245,6 +291,10 @@ function parseCheckoutId(value: unknown): string | null {
   return typeof id === "string" ? id : null;
 }
 
+/**
+ * Extracts the subscription ID from CancelSubscription variables.
+ * The real BC mutation takes `{ subscription: { id } }`.
+ */
 function parseCancelSubscriptionId(value: unknown): string | null {
   if (!isObject(value) || !isObject(value.subscription)) return null;
   return typeof value.subscription.id === "string" ? value.subscription.id : null;
@@ -254,6 +304,13 @@ function parseCancelSubscriptionId(value: unknown): string | null {
 // Response builders — always emit namespaced IDs
 // ---------------------------------------------------------------------------
 
+/**
+ * Builds the checkout node object returned inside GraphQL responses.
+ *
+ * The BC API models checkout line items as a `{ items: { edges: [{ node }] } }`
+ * connection. We always produce exactly one edge (single-item checkout) to match
+ * how the real API responds for app checkouts.
+ */
 function checkoutNode(checkout: CheckoutRecord) {
   return {
     id: checkout.id,
@@ -292,6 +349,7 @@ function checkoutNode(checkout: CheckoutRecord) {
   };
 }
 
+/** Wraps a checkout node in the CreateCheckout mutation response envelope. */
 function createCheckoutResponse(checkout: CheckoutRecord) {
   return {
     data: {
@@ -304,6 +362,11 @@ function createCheckoutResponse(checkout: CheckoutRecord) {
   };
 }
 
+/**
+ * Wraps a checkout node (or null) in the FetchCheckout query response envelope.
+ * Returns `account.checkout: null` when the checkout is not found — matches
+ * the real BC API which also returns a null field rather than an error.
+ */
 function fetchCheckoutResponse(checkout: CheckoutRecord | undefined) {
   return {
     data: {
@@ -314,6 +377,14 @@ function fetchCheckoutResponse(checkout: CheckoutRecord | undefined) {
   };
 }
 
+/**
+ * Builds the subscription node returned in ListSubscriptions responses.
+ *
+ * Note: `trialEndsAt` and `cancelledAt` are intentionally omitted from the
+ * output. The real BC Unified Billing API does not include these fields on the
+ * subscription node — they are internal lifecycle fields that apps receive
+ * only via webhook payloads.
+ */
 function subscriptionNode(subscription: SubscriptionRecord) {
   return {
     id: subscription.id,
@@ -343,6 +414,10 @@ function subscriptionNode(subscription: SubscriptionRecord) {
   };
 }
 
+/**
+ * Wraps a subscriptions page in the ListSubscriptions query response envelope.
+ * Each edge includes a cursor for the next-page `after` parameter.
+ */
 function listSubscriptionsResponse(page: SubscriptionsPage) {
   return {
     data: {
@@ -361,6 +436,7 @@ function listSubscriptionsResponse(page: SubscriptionsPage) {
   };
 }
 
+/** Wraps a cancellation result in the CancelSubscription mutation response envelope. */
 function cancelSubscriptionResponse(subscriptionId: string, cancelledAt: string) {
   return {
     data: {
@@ -378,6 +454,19 @@ function cancelSubscriptionResponse(subscriptionId: string, cancelledAt: string)
 // Router
 // ---------------------------------------------------------------------------
 
+/**
+ * Creates and returns the Express Router that handles the GraphQL endpoint.
+ *
+ * Mounts a single POST handler at `/accounts/:partnerAccountUuid/graphql`
+ * which validates credentials, detects the operation, delegates to `StateStore`,
+ * and returns the correctly-shaped GraphQL response.
+ *
+ * Authentication mirrors the real BC API:
+ * - The `:partnerAccountUuid` path segment must match `config.partnerAccountUuid`.
+ * - The `X-Auth-Token` header must match `config.accountApiToken`.
+ *
+ * Both failures return HTTP 403 (not 401) to match BC's observed behaviour.
+ */
 export function createGraphqlRouter(
   store: StateStore,
   config: RuntimeConfig,
@@ -433,7 +522,9 @@ export function createGraphqlRouter(
         return res.status(200).json(graphQlError("Invalid CreateCheckout variables"));
       }
 
-      // Compare raw product ID (strip namespace prefix from both sides).
+      // Compare raw product IDs (strip namespace prefix from both sides) so
+      // that callers using either `bc/account/product/{id}` or a bare ID are
+      // accepted consistently — the real BC API normalizes this server-side.
       const rawConfigAppId = extractProductId(config.applicationId);
       if (checkoutInput.product.id && checkoutInput.product.id !== rawConfigAppId) {
         return res.status(200).json(graphQlError("Product is not supported for your account."));
