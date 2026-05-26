@@ -4,6 +4,16 @@ import { useState } from 'react';
 import Link, { useParams } from '@/lib/navigation';
 import { ArrowLeft, Plus, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@arcane/ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -22,17 +32,20 @@ export default function AdminTemplateDetailPage() {
 
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [editing, setEditing] = useState<WidgetConfig | null>(null);
+    const [pendingDelete, setPendingDelete] = useState<WidgetConfig | null>(null);
 
     const openCreate = () => { setEditing(null); setDrawerOpen(true); };
     const openEdit = (c: WidgetConfig) => { setEditing(c); setDrawerOpen(true); };
 
-    const handleDelete = async (c: WidgetConfig) => {
-        if (!confirm(`Delete config "${c.name}"?`)) return;
+    const handleDelete = async () => {
+        if (!pendingDelete) return;
         try {
-            await deleteConfig(c.id);
+            await deleteConfig(pendingDelete.id);
             toast.success('Config deleted.');
         } catch {
             toast.error('Failed to delete config.');
+        } finally {
+            setPendingDelete(null);
         }
     };
 
@@ -104,7 +117,7 @@ export default function AdminTemplateDetailPage() {
                                             <Button variant="ghost" size="sm" onClick={() => openEdit(c)}>
                                                 <Pencil className="size-4" />
                                             </Button>
-                                            <Button variant="ghost" size="sm" onClick={() => handleDelete(c)}>
+                                            <Button variant="ghost" size="sm" onClick={() => setPendingDelete(c)}>
                                                 <Trash2 className="size-4 text-destructive" />
                                             </Button>
                                         </div>
@@ -124,6 +137,21 @@ export default function AdminTemplateDetailPage() {
                     editing ? updateConfig(editing.id, data) : createConfig(data)
                 }
             />
+
+            <AlertDialog open={!!pendingDelete} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete config?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            &ldquo;{pendingDelete?.name}&rdquo; will be permanently deleted.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDelete}>Delete</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }

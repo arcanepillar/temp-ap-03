@@ -39,6 +39,7 @@ export function SortablePlacementCard({ placement, ...rest }: Props) {
                 {...listeners}
                 className="flex items-center px-1 text-muted-foreground/50 hover:text-muted-foreground cursor-grab active:cursor-grabbing"
                 aria-label="Drag to reorder"
+                title="Drag to reorder"
                 tabIndex={-1}
             >
                 <GripVertical className="size-4" />

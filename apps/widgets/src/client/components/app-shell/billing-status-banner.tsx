@@ -23,18 +23,33 @@ function daysUntil(dateStr: string | null | undefined): number | null {
  * state requires merchant attention: trial expiry, scheduled cancellation, or
  * payment failure. Reads from useAppShell() — no extra fetches.
  *
- * Dismissed state is local to the component instance (resets on route change).
+ * Dismissed state is persisted to sessionStorage keyed by billing status so it
+ * survives route changes within the same tab but resets on new sessions. A change
+ * in billing status (e.g. new cancellation date) automatically un-dismisses the banner.
  * Severity: past_due is destructive, trialing/cancellation is warning.
  */
 export function BillingStatusBanner() {
     const { plan } = useAppShell();
     const { withContext } = useSession();
     const router = useRouter();
-    const [dismissed, setDismissed] = useState(false);
 
-    if (dismissed || !plan) return null;
+    // Derive key before any early returns — hooks must be called unconditionally.
+    // Key includes status and cancellation date so a new billing event automatically un-dismisses.
+    const bannerKey = `billing-banner-dismissed-${plan?.billingStatus ?? 'none'}-${plan?.cancelScheduledAt ?? ''}`;
+    const [dismissed, setDismissed] = useState(() => {
+        try { return sessionStorage.getItem(bannerKey) === '1'; } catch { return false; }
+    });
+
+    if (!plan) return null;
 
     const { billingStatus, cancelScheduledAt, currentPeriodEnd } = plan;
+
+    const dismiss = () => {
+        try { sessionStorage.setItem(bannerKey, '1'); } catch { /* storage blocked */ }
+        setDismissed(true);
+    };
+
+    if (dismissed) return null;
 
     // Determine which (if any) banner to show — priority: past_due > cancel > trialing
     let message: string | null = null;
@@ -96,7 +111,7 @@ export function BillingStatusBanner() {
             <button
                 aria-label="Dismiss"
                 className="shrink-0 rounded p-0.5 opacity-60 transition-opacity hover:opacity-100"
-                onClick={() => setDismissed(true)}
+                onClick={dismiss}
             >
                 <X className="size-3.5" />
             </button>

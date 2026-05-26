@@ -2,8 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
-import { LayoutTemplate, Puzzle, CreditCard, ShieldCheck, CheckCircle2, Circle, ArrowRight } from 'lucide-react';
-import { AppHeader } from '@/src/client/components/app-shell/app-header';
+import { LayoutTemplate, Puzzle, ShieldCheck, CheckCircle2, Circle, ArrowRight } from 'lucide-react';
 import { useAppShell } from '@/context/app-shell';
 import { useSession } from '@/context/session';
 import { useRouter } from '@/lib/navigation';
@@ -37,6 +36,7 @@ function useBillingRedirectToast() {
     }, []);
 }
 
+// Billing removed — it lives in the header, not the feature grid.
 const FEATURES = [
     {
         title: 'Widget Templates',
@@ -50,13 +50,6 @@ const FEATURES = [
         description: 'Manage where widget templates are placed across your pages.',
         icon: Puzzle,
         href: '/placements',
-        requiredTier: 'free' as const,
-    },
-    {
-        title: 'Billing',
-        description: 'Manage your plan and channel add-ons.',
-        icon: CreditCard,
-        href: '/billing',
         requiredTier: 'free' as const,
     },
 ] as const;
@@ -77,7 +70,6 @@ function GettingStartedChecklist() {
     const hasPlacement = Array.isArray(placements) && placements.length > 0;
     const allDone = hasEnabledTemplate && hasPlacement;
 
-    // Don't render while loading or once all steps are done
     if (templatesLoading || placementsLoading || allDone) return null;
 
     const navTo = (path: string) => {
@@ -136,45 +128,46 @@ function GettingStartedChecklist() {
     );
 }
 
+/**
+ * Home page content. Outer shell (header, billing banner, nav) is provided by
+ * FeaturesLayout — FeatureHome only renders its inner scrollable content area.
+ */
 export function FeatureHome() {
     useBillingRedirectToast();
     const { plan } = useAppShell();
 
     return (
-        <div className="flex h-dvh flex-col overflow-hidden bg-background">
-            <AppHeader />
-            <main className="flex-1 overflow-y-auto p-6">
-                <div className="mx-auto max-w-3xl">
-                    <GettingStartedChecklist />
-
-                    <p className="mb-6 text-sm text-muted-foreground">
-                        Select a feature to get started.
-                    </p>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {FEATURES.map((f) => (
-                            <FeatureCard
-                                key={f.href}
-                                title={f.title}
-                                description={f.description}
-                                icon={f.icon}
-                                href={f.href}
-                                requiredTier={f.requiredTier}
-                                comingSoon={false}
-                            />
-                        ))}
-                        {plan?.isAdmin && (
-                            <FeatureCard
-                                title="Admin"
-                                description="Manage widget templates and configs for all merchants."
-                                icon={ShieldCheck}
-                                href="/admin/widget-templates"
-                                requiredTier="free"
-                                comingSoon={false}
-                            />
-                        )}
-                    </div>
+        <div className="flex-1 overflow-y-auto p-6">
+            <div className="mx-auto max-w-3xl">
+                <div className="mb-6">
+                    <h1 className="text-base font-semibold">Home</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">Select a feature to get started.</p>
                 </div>
-            </main>
+                <GettingStartedChecklist />
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {FEATURES.map((f) => (
+                        <FeatureCard
+                            key={f.href}
+                            title={f.title}
+                            description={f.description}
+                            icon={f.icon}
+                            href={f.href}
+                            requiredTier={f.requiredTier}
+                            comingSoon={false}
+                        />
+                    ))}
+                    {plan?.isAdmin && (
+                        <FeatureCard
+                            title="Admin"
+                            description="Manage widget templates and configs for all merchants."
+                            icon={ShieldCheck}
+                            href="/admin/widget-templates"
+                            requiredTier="free"
+                            comingSoon={false}
+                        />
+                    )}
+                </div>
+            </div>
         </div>
     );
 }

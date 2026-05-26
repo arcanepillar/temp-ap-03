@@ -3,6 +3,16 @@
 import { useState } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@arcane/ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -70,6 +80,7 @@ export function BillingPage() {
         allChannels.length > 1;
 
     const [freeChannelSelection, setFreeChannelSelection] = useState<string>('');
+    const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
 
     const handleSetFreeChannel = async () => {
         const channelId = Number(freeChannelSelection);
@@ -82,21 +93,26 @@ export function BillingPage() {
         }
     };
 
+    const handleCancelSubscriptionConfirmed = async () => {
+        try {
+            const result = await cancelSubscription();
+            toast.success(
+                result.cancelledAt
+                    ? `Cancellation scheduled for ${new Date(result.cancelledAt).toLocaleDateString()}.`
+                    : 'Subscription cancelled.',
+            );
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Failed to cancel subscription.');
+        }
+    };
+
     const handleSelectPlan = async (targetTier: string, channelIds: number[]) => {
         try {
             if (targetTier === 'free') {
                 // Selecting the already-active free tier is a UI reset, not a billing cancellation.
                 if (tier === 'free') return;
 
-                if (!window.confirm('Cancel your subscription and return to the free plan? This will end paid access at the end of your current billing period.')) {
-                    return;
-                }
-                const result = await cancelSubscription();
-                toast.success(
-                    result.cancelledAt
-                        ? `Cancellation scheduled for ${new Date(result.cancelledAt).toLocaleDateString()}.`
-                        : 'Subscription cancelled.',
-                );
+                setCancelConfirmOpen(true);
                 return;
             }
 
@@ -445,6 +461,24 @@ export function BillingPage() {
                     )}
                 </div>
             </div>
+
+            {/* Subscription cancellation confirmation — replaces window.confirm() */}
+            <AlertDialog open={cancelConfirmOpen} onOpenChange={setCancelConfirmOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Cancel subscription?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            You will return to the free plan. Paid access continues until the end of your current billing period.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Keep plan</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleCancelSubscriptionConfirmed}>
+                            Yes, cancel
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }

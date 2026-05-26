@@ -17,6 +17,16 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@arcane/ui';
+import {
     Dialog,
     DialogContent,
     DialogDescription,
@@ -66,6 +76,10 @@ export default function AdminPageTemplatesPage() {
 
     // Track which group is expanded to show its items.
     const [expandedId, setExpandedId] = useState<number | null>(null);
+
+    // Pending confirmations for delete/remove dialogs.
+    const [pendingDeleteGroup, setPendingDeleteGroup] = useState<PageTemplateGroupWithItems | null>(null);
+    const [pendingRemoveItem, setPendingRemoveItem] = useState<PageTemplateGroupItem | null>(null);
 
     // Group form dialog state.
     const [dialogOpen, setDialogOpen] = useState(false);
@@ -138,14 +152,16 @@ export default function AdminPageTemplatesPage() {
         }
     };
 
-    const handleDelete = async (group: PageTemplateGroupWithItems) => {
-        if (!confirm(`Delete "${group.name}"? This cannot be undone.`)) return;
+    const handleDelete = async () => {
+        if (!pendingDeleteGroup) return;
         try {
-            await deleteGroup(group.id);
+            await deleteGroup(pendingDeleteGroup.id);
             toast.success('Page template deleted.');
-            if (expandedId === group.id) setExpandedId(null);
+            if (expandedId === pendingDeleteGroup.id) setExpandedId(null);
         } catch {
             toast.error('Failed to delete page template.');
+        } finally {
+            setPendingDeleteGroup(null);
         }
     };
 
@@ -185,14 +201,16 @@ export default function AdminPageTemplatesPage() {
         }
     };
 
-    const handleRemoveItem = async (item: PageTemplateGroupItem) => {
-        if (!confirm('Remove this item?')) return;
+    const handleRemoveItem = async () => {
+        if (!pendingRemoveItem) return;
         try {
             // groupId comes from the expanded row context — find it via item.pageTemplateGroupId.
-            await removeItem(item.pageTemplateGroupId, item.id);
+            await removeItem(pendingRemoveItem.pageTemplateGroupId, pendingRemoveItem.id);
             toast.success('Item removed.');
         } catch {
             toast.error('Failed to remove item.');
+        } finally {
+            setPendingRemoveItem(null);
         }
     };
 
@@ -265,7 +283,7 @@ export default function AdminPageTemplatesPage() {
                                                 <Button variant="ghost" size="sm" onClick={() => openEdit(group)}>
                                                     <Pencil className="size-4" />
                                                 </Button>
-                                                <Button variant="ghost" size="sm" onClick={() => handleDelete(group)}>
+                                                <Button variant="ghost" size="sm" onClick={() => setPendingDeleteGroup(group)}>
                                                     <Trash2 className="size-4 text-destructive" />
                                                 </Button>
                                             </div>
@@ -312,7 +330,7 @@ export default function AdminPageTemplatesPage() {
                                                                 <Button
                                                                     variant="ghost"
                                                                     size="sm"
-                                                                    onClick={() => handleRemoveItem(item)}
+                                                                    onClick={() => setPendingRemoveItem(item)}
                                                                 >
                                                                     <X className="size-3.5 text-destructive" />
                                                                 </Button>
@@ -478,6 +496,38 @@ export default function AdminPageTemplatesPage() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* Delete group confirmation */}
+            <AlertDialog open={!!pendingDeleteGroup} onOpenChange={(open) => { if (!open) setPendingDeleteGroup(null); }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete page template?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            &ldquo;{pendingDeleteGroup?.name}&rdquo; will be permanently deleted. This cannot be undone.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDelete}>Delete</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            {/* Remove item confirmation */}
+            <AlertDialog open={!!pendingRemoveItem} onOpenChange={(open) => { if (!open) setPendingRemoveItem(null); }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Remove item?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This item will be removed from the page template group.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleRemoveItem}>Remove</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }

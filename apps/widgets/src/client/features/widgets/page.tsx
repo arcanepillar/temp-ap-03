@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from '@/lib/navigation';
-import { RefreshCw, Search } from 'lucide-react';
+import { useSWRConfig } from 'swr';
+import { RefreshCw, Search, LayoutTemplate, SearchX } from 'lucide-react';
 import { toast } from 'sonner';
 import { useWidgetTemplates, useWidgetTemplateMutations } from '@/hooks/use-widget-templates';
 import { useAppShell } from '@/context/app-shell';
@@ -29,6 +30,7 @@ type FilterMode = 'all' | 'enabled' | 'locked';
 export default function WidgetsPage() {
     const { data: templates, isLoading, error } = useWidgetTemplates();
     const { enableTemplate, disableTemplate, updateTemplate, updateOutdatedTemplates } = useWidgetTemplateMutations();
+    const { mutate } = useSWRConfig();
     const { plan } = useAppShell();
     const { withContext } = useSession();
     const router = useRouter();
@@ -63,7 +65,6 @@ export default function WidgetsPage() {
     /** Enabled-template usage for the plan cap indicator. */
     const enabledCount = useMemo(() => templateList.filter((t) => t.enabled).length, [templateList]);
     const maxEnabled = plan ? getMaxEnabledTemplates(plan.tier) : null;
-    const atOrNearCap = maxEnabled !== null && enabledCount >= maxEnabled;
 
     // The SPA router accepts string paths, so flatten withContext output before pushing.
     const navTo = (path: string, extra?: Record<string, string | number>) => {
@@ -109,15 +110,29 @@ export default function WidgetsPage() {
                         <p className="mt-1 text-sm text-muted-foreground">
                             Enable templates for this channel, then add placements to your pages.
                         </p>
-                        {/* Usage indicator — shown once templates have loaded */}
-                        {!isLoading && templateList.length > 0 && (
-                            <p className={cn(
-                                'mt-1 text-xs',
-                                atOrNearCap ? 'text-destructive font-medium' : 'text-muted-foreground',
-                            )}>
-                                {maxEnabled === null
-                                    ? `${enabledCount} template${enabledCount === 1 ? '' : 's'} enabled`
-                                    : `${enabledCount} of ${maxEnabled} templates enabled`}
+                        {/* Proactive usage bar — visible as soon as templates load so merchants always know their headroom */}
+                        {!isLoading && maxEnabled !== null && (
+                            <div className="mt-2 flex items-center gap-2">
+                                <div className="h-1.5 w-30 overflow-hidden rounded-full bg-muted">
+                                    <div
+                                        className={cn(
+                                            'h-full rounded-full transition-all',
+                                            enabledCount >= maxEnabled ? 'bg-destructive' : 'bg-primary',
+                                        )}
+                                        style={{ width: `${Math.min(100, (enabledCount / maxEnabled) * 100)}%` }}
+                                    />
+                                </div>
+                                <span className={cn(
+                                    'text-xs',
+                                    enabledCount >= maxEnabled ? 'text-destructive font-medium' : 'text-muted-foreground',
+                                )}>
+                                    {enabledCount} / {maxEnabled} templates enabled
+                                </span>
+                            </div>
+                        )}
+                        {!isLoading && maxEnabled === null && enabledCount > 0 && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {enabledCount} template{enabledCount !== 1 ? 's' : ''} enabled
                             </p>
                         )}
                     </div>
@@ -164,19 +179,33 @@ export default function WidgetsPage() {
                 )}
 
                 {error && (
-                    <p className="text-sm text-destructive">Failed to load templates.</p>
+                    <div className="flex flex-col items-center gap-3 py-8 text-center">
+                        <p className="text-sm text-destructive">Failed to load. Check your connection.</p>
+                        <Button size="sm" variant="outline" onClick={() => mutate((key: unknown) => typeof key === 'string' && key.includes('/api/widget-templates'))}>
+                            Retry
+                        </Button>
+                    </div>
                 )}
 
                 {!isLoading && !error && templateList.length === 0 && (
-                    <p className="text-sm text-muted-foreground">
-                        No templates available yet. Ask the app admin to create some.
-                    </p>
+                    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-12 text-center">
+                        <LayoutTemplate className="size-8 text-muted-foreground/40" />
+                        <div>
+                            <p className="text-sm font-medium">No templates available yet</p>
+                            <p className="mt-1 text-xs text-muted-foreground">Ask the app admin to create some.</p>
+                        </div>
+                    </div>
                 )}
 
                 {!isLoading && !error && templateList.length > 0 && filteredTemplates.length === 0 && (
-                    <p className="text-sm text-muted-foreground">
-                        No templates match your search.
-                    </p>
+                    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-12 text-center">
+                        <SearchX className="size-8 text-muted-foreground/40" />
+                        <div>
+                            <p className="text-sm font-medium">No templates match your search</p>
+                            <p className="mt-1 text-xs text-muted-foreground">Try a different keyword or clear the filter.</p>
+                        </div>
+                        <Button size="sm" onClick={() => setSearch('')}>Clear search</Button>
+                    </div>
                 )}
 
                 {!isLoading && !error && filteredTemplates.length > 0 && (

@@ -1,8 +1,19 @@
 'use client';
 
+import { useState } from 'react';
 import Link from '@/lib/navigation';
 import { Plus, Pencil, Trash2, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@arcane/ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -24,13 +35,17 @@ export default function AdminTemplateListPage() {
     const { data: templates, isLoading } = useAdminTemplates();
     const { updateTemplate, deleteTemplate } = useAdminTemplateMutations();
 
-    const handleDelete = async (t: WidgetTemplateWithConfigs) => {
-        if (!confirm(`Delete "${t.name}"? This cannot be undone.`)) return;
+    const [pendingDelete, setPendingDelete] = useState<WidgetTemplateWithConfigs | null>(null);
+
+    const handleDelete = async () => {
+        if (!pendingDelete) return;
         try {
-            await deleteTemplate(t.id);
+            await deleteTemplate(pendingDelete.id);
             toast.success('Template deleted.');
         } catch {
             toast.error('Failed to delete template.');
+        } finally {
+            setPendingDelete(null);
         }
     };
 
@@ -116,7 +131,7 @@ export default function AdminTemplateListPage() {
                                                     <Pencil className="size-4" />
                                                 </Link>
                                             </Button>
-                                            <Button variant="ghost" size="sm" onClick={() => handleDelete(t)}>
+                                            <Button variant="ghost" size="sm" onClick={() => setPendingDelete(t)}>
                                                 <Trash2 className="size-4 text-destructive" />
                                             </Button>
                                         </div>
@@ -127,6 +142,21 @@ export default function AdminTemplateListPage() {
                     </table>
                 </div>
             )}
+
+            <AlertDialog open={!!pendingDelete} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete template?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            &ldquo;{pendingDelete?.name}&rdquo; will be permanently deleted. This cannot be undone.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDelete}>Delete</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }

@@ -17,11 +17,14 @@ import {
     arrayMove,
 } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifiers';
-import { History, Layers, List } from 'lucide-react';
+import { History, Layers, List, MapPin } from 'lucide-react';
+import { useSWRConfig } from 'swr';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppShell } from '@/context/app-shell';
+import { useSession } from '@/context/session';
+import { useRouter } from '@/lib/navigation';
 import { useChannels } from '@/hooks/use-channels';
 import { usePlacements, useAllPlacements, usePlacementMutations, type PlacementRow } from '@/hooks/use-placements';
 import { SortablePlacementCard } from '@/src/client/components/placements/sortable-placement-card';
@@ -111,11 +114,20 @@ function RegionGroup({ items, channels, storeHash, onUpdate, onDelete, onCopy, o
 
 export default function PlacementsPage() {
     const { channelId, plan } = useAppShell();
+    const { withContext } = useSession();
+    const router = useRouter();
+    const { mutate } = useSWRConfig();
     const { data: placementsData, isLoading, error } = usePlacements();
     const { data: allPlacementsData, isLoading: allLoading, error: allError } = useAllPlacements();
     const { updatePlacement, deletePlacement, copyToChannel, reorderPlacements } = usePlacementMutations();
     const { data: channelsData } = useChannels();
     const [view, setView] = useState<ViewMode>('active');
+
+    const navTo = (path: string) => {
+        const nav = withContext(path);
+        const qs = nav.query ? '?' + new URLSearchParams(nav.query).toString() : '';
+        router.push(nav.pathname + qs);
+    };
 
     const placements = Array.isArray(placementsData) ? placementsData : [];
     const allPlacements = Array.isArray(allPlacementsData) ? allPlacementsData : [];
@@ -201,16 +213,26 @@ export default function PlacementsPage() {
                 )}
 
                 {error && (
-                    <p className="text-sm text-destructive">Failed to load placements.</p>
+                    <div className="flex flex-col items-center gap-3 py-8 text-center">
+                        <p className="text-sm text-destructive">Failed to load. Check your connection.</p>
+                        <Button size="sm" variant="outline" onClick={() => mutate((key: unknown) => typeof key === 'string' && key.startsWith('/api/placements'))}>
+                            Retry
+                        </Button>
+                    </div>
                 )}
 
                 {/* ── Active view ── */}
                 {!isLoading && !error && view === 'active' && (
                     <>
                         {placements.length === 0 && (
-                            <p className="text-sm text-muted-foreground">
-                                No placements yet. Go to Templates and click &quot;Add Placement&quot; on any config.
-                            </p>
+                            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-12 text-center">
+                                <MapPin className="size-8 text-muted-foreground/40" />
+                                <div>
+                                    <p className="text-sm font-medium">No placements yet</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">Add a placement to put a widget on a page.</p>
+                                </div>
+                                <Button size="sm" onClick={() => navTo('/placements/new')}>Add Placement</Button>
+                            </div>
                         )}
                         {Object.entries(grouped).map(([key, items]) => {
                             const [pageTemplate, regionName] = key.split('\x00');
@@ -238,7 +260,13 @@ export default function PlacementsPage() {
                 {!isLoading && !error && view === 'history' && (
                     <>
                         {history.length === 0 && (
-                            <p className="text-sm text-muted-foreground">No placement history yet.</p>
+                            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-12 text-center">
+                                <History className="size-8 text-muted-foreground/40" />
+                                <div>
+                                    <p className="text-sm font-medium">No placement history yet</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">A log of placements will appear here once you add some.</p>
+                                </div>
+                            </div>
                         )}
                         <div className="flex flex-col gap-2">
                             {history.map((p) => (
@@ -282,12 +310,22 @@ export default function PlacementsPage() {
                             </div>
                         )}
                         {allError && (
-                            <p className="text-sm text-destructive">Failed to load placements.</p>
+                            <div className="flex flex-col items-center gap-3 py-8 text-center">
+                                <p className="text-sm text-destructive">Failed to load. Check your connection.</p>
+                                <Button size="sm" variant="outline" onClick={() => mutate('/api/placements?channel_id=all')}>
+                                    Retry
+                                </Button>
+                            </div>
                         )}
                         {!allLoading && !allError && allPlacements.length === 0 && (
-                            <p className="text-sm text-muted-foreground">
-                                No placements yet across any channel.
-                            </p>
+                            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-12 text-center">
+                                <MapPin className="size-8 text-muted-foreground/40" />
+                                <div>
+                                    <p className="text-sm font-medium">No placements yet across any channel</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">Add a placement to put a widget on a page.</p>
+                                </div>
+                                <Button size="sm" onClick={() => navTo('/placements/new')}>Add Placement</Button>
+                            </div>
                         )}
                         {!allLoading && !allError && Object.entries(groupedAll).map(([key, items]) => {
                             const [chId, pageTemplate, regionName] = key.split('\x00');

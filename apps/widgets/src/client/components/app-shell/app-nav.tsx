@@ -3,9 +3,11 @@
 import Link, { usePathname } from '@/lib/navigation';
 import { Lock, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
 import { useAppShell } from '@/context/app-shell';
 import { useSession } from '@/context/session';
 import type { PlanTier } from '@/types';
+import { TIER_LABELS, meetsRequirement } from '@/lib/plan-tier';
 
 interface NavItem {
     path: string;
@@ -14,21 +16,16 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-    { path: '/widgets',         label: 'Templates',       requiredTier: null },
-    { path: '/page-templates',  label: 'Page Templates',  requiredTier: 'pro' },
-    { path: '/placements',      label: 'Placements',      requiredTier: null },
-    { path: '/billing',         label: 'Billing',         requiredTier: null },
+    { path: '/',              label: 'Home',          requiredTier: null },
+    { path: '/widgets',       label: 'Templates',     requiredTier: null },
+    { path: '/page-templates', label: 'Page Templates', requiredTier: 'pro' },
+    { path: '/placements',    label: 'Placements',    requiredTier: null },
 ];
 
-const TIER_RANK: Record<PlanTier, number> = { free: 0, starter: 1, pro: 2, plus: 3 };
-
-function meetsRequirement(tier: PlanTier | undefined, required: PlanTier): boolean {
-    return (TIER_RANK[tier ?? 'free'] ?? 0) >= TIER_RANK[required];
-}
-
 /**
- * Route-based navigation bar replacing the old tab switcher. Locked items redirect
- * to /billing instead of switching to that feature.
+ * Route-based navigation bar. Locked items redirect to /billing. Home nav item
+ * ensures the / route gets an active highlight. Lock state uses a tier badge at
+ * full opacity rather than opacity-60 so it looks upgradeable, not broken.
  */
 export function AppNav() {
     const pathname = usePathname();
@@ -51,11 +48,15 @@ export function AppNav() {
                             isActive && !locked
                                 ? 'border-primary text-foreground'
                                 : 'border-transparent text-muted-foreground hover:text-foreground',
-                            locked && 'opacity-60',
                         )}
                     >
                         {item.label}
-                        {locked && <Lock className="size-2.5" />}
+                        {locked && (
+                            <Badge variant="outline" className="gap-0.5 px-1 py-0 text-[10px] font-normal">
+                                <Lock className="size-2" />
+                                {TIER_LABELS[item.requiredTier!]}
+                            </Badge>
+                        )}
                     </Link>
                 );
             })}

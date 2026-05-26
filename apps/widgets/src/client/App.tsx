@@ -207,7 +207,15 @@ function AdminRouteContent({ pathname }: { pathname: string }) {
 function FeatureRouteContent() {
     const pathname = normalizePath(usePathname());
 
-    if (pathname === '/') return <FeatureHome />;
+    if (pathname === '/') {
+        return (
+            <FeaturesLayout>
+                <Suspense fallback={<RouteLoading />}>
+                    <FeatureHome />
+                </Suspense>
+            </FeaturesLayout>
+        );
+    }
     if (pathname === '/launch-required') return <LaunchRequiredPage />;
     if (pathname.startsWith('/admin')) return <AdminRouteContent pathname={pathname} />;
 

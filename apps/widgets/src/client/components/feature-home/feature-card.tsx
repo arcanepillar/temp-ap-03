@@ -8,13 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { useAppShell } from '@/context/app-shell';
 import { useSession } from '@/context/session';
 import type { PlanTier } from '@/types';
-
-const TIER_RANK: Record<PlanTier, number> = { free: 0, starter: 1, pro: 2, plus: 3 };
-const TIER_LABELS: Record<PlanTier, string> = { free: 'Free', starter: 'Starter', pro: 'Pro', plus: 'Plus' };
-
-function meetsRequirement(tier: PlanTier | undefined, required: PlanTier): boolean {
-    return (TIER_RANK[tier ?? 'free'] ?? 0) >= TIER_RANK[required];
-}
+import { TIER_LABELS, meetsRequirement } from '@/lib/plan-tier';
 
 interface Props {
     title: string;
@@ -27,7 +21,8 @@ interface Props {
 
 /**
  * Clickable feature card on the home grid. Locked cards (insufficient plan tier)
- * redirect to /billing instead of the feature route.
+ * redirect to /billing instead of the feature route and render at full opacity with
+ * a tier badge so they look upgradeable rather than broken/disabled.
  */
 export function FeatureCard({ title, description, icon: Icon, href, requiredTier, comingSoon }: Props) {
     const { plan } = useAppShell();
@@ -42,12 +37,15 @@ export function FeatureCard({ title, description, icon: Icon, href, requiredTier
             className={cn(
                 'group relative flex flex-col gap-3 rounded-xl border border-border bg-card p-5 transition-all',
                 !comingSoon && 'hover:border-primary/50 hover:shadow-sm cursor-pointer',
-                (locked || comingSoon) && 'opacity-60',
+                comingSoon && 'opacity-60',
             )}
         >
             <div className="flex items-start justify-between">
-                <div className="flex size-10 items-center justify-center rounded-lg bg-muted">
-                    <Icon className="size-5 text-foreground" />
+                <div className={cn(
+                    'flex size-10 items-center justify-center rounded-lg transition-colors',
+                    locked || comingSoon ? 'bg-muted' : 'bg-primary/10 group-hover:bg-primary/15',
+                )}>
+                    <Icon className={cn('size-5', locked || comingSoon ? 'text-foreground' : 'text-primary')} />
                 </div>
                 <div className="flex items-center gap-1.5">
                     {comingSoon ? (

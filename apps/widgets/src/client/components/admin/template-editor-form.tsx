@@ -3,6 +3,16 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useRouter } from '@/lib/navigation';
 import { toast } from 'sonner';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@arcane/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -92,6 +102,7 @@ export function TemplateEditorForm({ template, onSave, backHref }: Props) {
     const [schemaFocusRequest, setSchemaFocusRequest] = useState<TemplateSchemaFocusRequest | null>(null);
 
     const [saving, setSaving] = useState(false);
+    const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
 
     const [prevTemplate, setPrevTemplate] = useState(template);
     if (prevTemplate !== template) {
@@ -223,7 +234,15 @@ export function TemplateEditorForm({ template, onSave, backHref }: Props) {
     };
 
     const handleCancel = () => {
-        if (isDirty && !confirm('Discard unsaved template changes?')) return;
+        if (isDirty) {
+            setDiscardConfirmOpen(true);
+            return;
+        }
+        clearDraft();
+        router.push(backHref);
+    };
+
+    const handleDiscardConfirmed = () => {
         clearDraft();
         router.push(backHref);
     };
@@ -467,18 +486,35 @@ export function TemplateEditorForm({ template, onSave, backHref }: Props) {
     ];
 
     return (
-        <TemplateBuilderShell
-            title={template ? `Edit ${template.name}` : 'New Template'}
-            subtitle="Build the Page Builder settings, template code, data query, and release notes in focused steps."
-            steps={steps}
-            isDirty={isDirty}
-            errorCount={validationReport.errors.length}
-            warningCount={validationReport.warnings.length}
-            saving={saving}
-            canSave={canSave}
-            saveLabel="Save"
-            onCancel={handleCancel}
-            onSave={handleSave}
-        />
+        <>
+            <TemplateBuilderShell
+                title={template ? `Edit ${template.name}` : 'New Template'}
+                subtitle="Build the Page Builder settings, template code, data query, and release notes in focused steps."
+                steps={steps}
+                isDirty={isDirty}
+                errorCount={validationReport.errors.length}
+                warningCount={validationReport.warnings.length}
+                saving={saving}
+                canSave={canSave}
+                saveLabel="Save"
+                onCancel={handleCancel}
+                onSave={handleSave}
+            />
+
+            <AlertDialog open={discardConfirmOpen} onOpenChange={setDiscardConfirmOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            Your unsaved template changes will be lost.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Keep editing</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDiscardConfirmed}>Discard</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
     );
 }
