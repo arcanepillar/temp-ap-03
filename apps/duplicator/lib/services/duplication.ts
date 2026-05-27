@@ -250,3 +250,4 @@ export function countWidgets(regions: Region[]): number {
     }
     return count;
 }
+

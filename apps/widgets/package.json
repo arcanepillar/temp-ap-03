@@ -6,6 +6,7 @@
     "pnpm": ">=10"
   },
   "scripts": {
+    "predev": "prisma generate && pnpm build:hono",
     "dev": "tsx watch src/server/index.ts",
     "dev:hono": "tsx watch src/server/index.ts",
     "build": "prisma generate && prisma migrate deploy && vite build --config vite.config.ts && vite build --config vite.server.config.ts && tsc --noEmit -p tsconfig.hono.json",

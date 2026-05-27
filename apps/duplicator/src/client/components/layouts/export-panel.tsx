@@ -64,7 +64,7 @@ export function ExportPanel() {
     return (
         <section className="rounded-xl border border-border p-5">
             <h3 className="mb-4 text-sm font-semibold">Export layout</h3>
-            <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                 <TemplateSelector value={templateFile} onChange={(v) => { setTemplateFile(v); setEntityId(null); }} />
                 <EntitySelector
                     templateFile={templateFile}
@@ -75,7 +75,7 @@ export function ExportPanel() {
                 <Button
                     onClick={handleExport}
                     disabled={!canExport || downloading}
-                    className="w-full"
+                    className="w-full sm:w-auto"
                 >
                     {downloading
                         ? <Loader2 className="size-4 animate-spin" />

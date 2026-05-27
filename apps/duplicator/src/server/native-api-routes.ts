@@ -53,6 +53,19 @@ export function registerNativeApiRoutes(app: Hono) {
         }
     });
 
+    /**
+     * Returns the current session's store hash. Used by the import panel to detect
+     * cross-store imports (file's storeHash ≠ current store) and trigger widget remapping.
+     */
+    app.get('/api/session-info', async (context) => {
+        try {
+            const session = await getSession(context.req.raw);
+            return jsonResponse({ storeHash: session.storeHash });
+        } catch (error) {
+            return errorResponse(context, error);
+        }
+    });
+
     app.get('/api/plan', async (context) => {
         try {
             const session = await getSession(context.req.raw);

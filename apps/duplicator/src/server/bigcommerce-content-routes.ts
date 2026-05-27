@@ -247,4 +247,25 @@ export function registerBigCommerceContentRoutes(app: Hono) {
             return errorResponse(context, error);
         }
     });
+
+    /**
+     * Returns the store's registered widget templates. Used by the import panel's
+     * cross-store widget-mapping step to match source widget names to destination UUIDs.
+     */
+    app.get('/api/bc/widget-templates', async (context) => {
+        try {
+            const session = await getSession(context.req.raw);
+            const accessToken = requireAccessToken(session.accessToken);
+
+            // channelId is required — template availability is channel-scoped in BC.
+            const channelIdParam = getSearchParams(context.req.raw).get('channel_id');
+            const channelId = parsePositiveInteger(channelIdParam ?? '', 'channel_id');
+
+            const { listWidgetTemplatesForChannel } = await import('@/lib/services/bigcommerce-content');
+            const templates = await listWidgetTemplatesForChannel(accessToken, session.storeHash, channelId);
+            return jsonResponse({ data: templates });
+        } catch (error) {
+            return errorResponse(context, error);
+        }
+    });
 }

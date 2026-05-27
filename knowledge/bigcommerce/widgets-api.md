@@ -46,6 +46,7 @@ that link a template instance to a specific page and region.
 - `POST /v3/content/widget-templates` — provision a widget template for a store
 - `PUT /v3/content/widget-templates/{uuid}` — update; use `create_new_version: true` for edits
 - `DELETE /v3/content/widget-templates/{uuid}` — remove from Page Builder
+- `GET /v3/content/widget-templates?channel_id:in=1,2` — filter templates by channel; returns only custom templates provisioned for those channels. Default/built-in templates are NOT included in the filtered response (they only appear in the unfiltered list). To get the full set for a channel: fetch `channel_id:in=<channelId>` for custom templates + unfiltered list with `kind: custom` stripped for built-ins, then merge by UUID.
 - `GET /v3/content/placements` — list placements for a store/channel
 - `POST /v3/content/placements` — create a placement
 - `PUT /v3/content/placements/{uuid}` — update a placement

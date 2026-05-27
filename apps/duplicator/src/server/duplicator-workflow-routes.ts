@@ -406,6 +406,9 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                 templateFile,
                 entityId: entityId ?? null,
                 channelId,
+                // storeHash lets the import panel detect cross-store imports and trigger
+                // widget UUID remapping — BC widget_template_uuids are store-scoped.
+                storeHash: session.storeHash,
                 regions,
             };
             const templateSlug = templateFile.replace(/\//g, '-');
@@ -449,6 +452,10 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
             if (!Array.isArray(regions) || regions.length === 0) {
                 throw createHttpError(400, 'regions must be a non-empty array.');
             }
+
+            // Cross-type imports (e.g. pages/home → pages/product) are permitted — the
+            // client's region reconciliation step ensures only region names valid for the
+            // destination template are included in the payload before it reaches here.
 
             await assertPlanCoversChannel(accessToken, session.storeHash, parsedChannelId, plan);
             const normalized = normalizeRegions(regions);

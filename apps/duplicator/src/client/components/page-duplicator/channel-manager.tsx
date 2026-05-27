@@ -87,10 +87,12 @@ export function ChannelManager({ plan }: Props) {
 
     return (
         <Popover open={open} onOpenChange={handleOpenChange}>
-            <PopoverTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Manage active channels">
-                    <Settings2 className="size-3.5" />
-                </Button>
+            {/* Styled directly — avoid asChild+Slot.Root which crashes with React.Children.only */}
+            <PopoverTrigger
+                aria-label="Manage active channels"
+                className="inline-flex size-7 items-center justify-center rounded-[min(var(--radius-md),12px)] border-transparent bg-transparent text-sm font-medium transition-all hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+            >
+                <Settings2 className="size-3.5" />
             </PopoverTrigger>
             <PopoverContent className="w-72 p-4" align="start">
                 <div className="mb-3">

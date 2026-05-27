@@ -1,17 +1,16 @@
 'use client';
 
-import { CreditCard, History } from 'lucide-react';
+import { CreditCard } from 'lucide-react';
 import Link from '@/lib/navigation';
 import { Button } from '@/components/ui/button';
 import { ChannelSelector } from '@/src/client/components/page-duplicator/channel-selector';
 import { PlanBadge } from '@/src/client/components/page-duplicator/plan-badge';
-import { PlanGate } from '@/src/client/components/page-duplicator/plan-gate';
 import { useAppShell } from '@/context/app-shell';
 import { useSession } from '@/context/session';
 
 /**
  * Shared header rendered on every route. Owns channel selection (which must persist
- * across route navigations) and quick-access links to history and billing.
+ * across route navigations) and the billing quick-link. Navigation lives in AppNav.
  */
 export function AppHeader() {
     const { channelId, setChannelId, plan } = useAppShell();
@@ -29,22 +28,12 @@ export function AppHeader() {
                 <PlanBadge />
                 <ChannelSelector value={channelId} onChange={setChannelId} plan={plan} />
             </div>
-            <div className="flex items-center gap-1">
-                <PlanGate requiredTier="starter" fallback={null}>
-                    <Button variant="ghost" size="sm" asChild>
-                        <Link href={withContext('/history')}>
-                            <History />
-                            History
-                        </Link>
-                    </Button>
-                </PlanGate>
-                <Button variant="ghost" size="sm" asChild>
-                    <Link href={withContext('/billing')}>
-                        <CreditCard />
-                        Billing
-                    </Link>
-                </Button>
-            </div>
+            <Button variant="ghost" size="sm" asChild>
+                <Link href={withContext('/billing')}>
+                    <CreditCard />
+                    Billing
+                </Link>
+            </Button>
         </header>
     );
 }

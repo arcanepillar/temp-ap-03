@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { ChevronsUpDown, Check, AlertCircle } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem } from './command';
-import { Button } from './button';
+import { buttonVariants } from './button';
+// buttonVariants used below to style PopoverTrigger without asChild slot composition,
+// which avoids the React.Children.only error caused by duplicate React instances in the monorepo.
 import { Label } from './label';
 import { Skeleton } from './skeleton';
 import { cn } from './utils';
@@ -76,23 +78,25 @@ export function EntitySelector({
         <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">{label}</Label>
             <Popover open={open} onOpenChange={setOpen}>
-                <PopoverTrigger asChild>
-                    <Button
-                        variant="outline"
-                        role="combobox"
-                        aria-expanded={open}
-                        disabled={disabled || items.length === 0}
-                        className="h-8 w-full justify-between px-3 text-sm font-normal"
-                    >
-                        <span className="truncate">
-                            {selected
-                                ? selected.name
-                                : items.length === 0
-                                    ? 'No items found'
-                                    : `Select ${label.toLowerCase()}…`}
-                        </span>
-                        <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
-                    </Button>
+                {/* Avoid asChild here — Radix Slot.Root calls React.Children.only, which
+                    throws when packages/ui and the consuming app run separate React copies. */}
+                <PopoverTrigger
+                    role="combobox"
+                    aria-expanded={open}
+                    disabled={disabled || items.length === 0}
+                    className={cn(
+                        buttonVariants({ variant: 'outline' }),
+                        'h-8 w-full justify-between px-3 text-sm font-normal',
+                    )}
+                >
+                    <span className="truncate">
+                        {selected
+                            ? selected.name
+                            : items.length === 0
+                                ? 'No items found'
+                                : `Select ${label.toLowerCase()}…`}
+                    </span>
+                    <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
                 </PopoverTrigger>
                 <PopoverContent
                     className="w-(--radix-popover-trigger-width) p-0"

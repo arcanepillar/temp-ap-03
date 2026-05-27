@@ -268,3 +268,67 @@ export async function listBlogPosts(
     const posts = Array.isArray(res) ? res : [];
     return posts.map(({ id, title }) => ({ id, name: title }));
 }
+
+export interface BCWidgetTemplate {
+    uuid: string;
+    name: string;
+    /** BC sets this to 'custom' for merchant/app-provisioned templates, absent or other for built-ins. */
+    kind?: string;
+}
+
+/**
+ * Returns widget templates available for a specific channel.
+ *
+ * For the default channel (id 1), a single unfiltered request is sufficient since all
+ * templates are already visible there.
+ *
+ * For other channels, BC's `channel_id:in` filter only returns custom templates
+ * provisioned for that specific channel — default/built-in templates are omitted.
+ * We therefore make two parallel requests and merge:
+ *   1. `channel_id:in=<channelId>` — custom templates for this channel only
+ *   2. Unfiltered list with `kind: custom` stripped client-side — gives only the default/
+ *      built-in templates that BC doesn't associate with any specific channel. The
+ *      `channel_id:in` filter does not return built-ins, so the unfiltered request is
+ *      the only way to retrieve them. Stripping `kind: custom` prevents other channels'
+ *      custom templates from bleeding into the destination channel's mapping options.
+ */
+/**
+ * Returns widget templates available for a specific channel.
+ *
+ * Two parallel requests are always made:
+ *   1. `channel_id:in=<channelId>` — custom templates provisioned for this channel only.
+ *   2. Unfiltered list with `kind: custom` stripped — gives only default/built-in templates
+ *      that BC doesn't associate with any specific channel. Stripping custom prevents
+ *      templates from other channels bleeding into the destination channel's mapping options.
+ *
+ * Previously, channel 1 used a single unfiltered request which returned custom templates
+ * from all channels — not just channel 1. The two-request pattern fixes this for all channels.
+ */
+export async function listWidgetTemplatesForChannel(
+    accessToken: string,
+    storeHash: string,
+    channelId: number,
+): Promise<BCWidgetTemplate[]> {
+    const bc = bigcommerceClient(accessToken, storeHash);
+
+    const [channelRes, allRes] = await Promise.all([
+        bc.get(`/content/widget-templates?limit=250&channel_id:in=${channelId}`) as Promise<BCListResponse<BCWidgetTemplate>>,
+        bc.get('/content/widget-templates?limit=250') as Promise<BCListResponse<BCWidgetTemplate>>,
+    ]);
+
+    // Channel-scoped request returns custom templates for this channel only.
+    const channelTemplates = channelRes.data ?? [];
+
+    // Unfiltered request returns everything — strip custom so only default/built-in
+    // templates are merged in. Custom templates from other channels must not appear.
+    const defaultTemplates = (allRes.data ?? []).filter((t) => t.kind !== 'custom');
+
+    const seen = new Set(channelTemplates.map((t) => t.uuid));
+    for (const t of defaultTemplates) {
+        if (!seen.has(t.uuid)) {
+            channelTemplates.push(t);
+            seen.add(t.uuid);
+        }
+    }
+    return channelTemplates;
+}

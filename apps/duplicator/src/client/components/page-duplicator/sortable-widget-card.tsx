@@ -116,19 +116,15 @@ export function SortableWidgetCard({
                             if (newRegion) onChangeRegion(widgetItem.draftId, newRegion);
                         }}
                     >
+                        {/* SelectTrigger styled directly — avoid asChild+Slot.Root which
+                            calls React.Children.only and crashes with multiple child nodes. */}
                         <SelectTrigger
-                            asChild
                             onPointerDown={stopAction}
                             onClick={stopAction}
+                            aria-label="Move to region"
+                            className="size-7 rounded-[min(var(--radius-md),12px)] border-0 bg-transparent p-0 shadow-none hover:bg-muted focus:ring-0 focus-visible:border-ring focus-visible:ring-3 [&>svg[data-slot]]:hidden"
                         >
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Move to region"
-                            >
-                                <MoveRight />
-                            </Button>
+                            <MoveRight className="size-3.5 shrink-0" />
                         </SelectTrigger>
                         <SelectContent>
                             {allRegionNames
