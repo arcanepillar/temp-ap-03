@@ -9,8 +9,6 @@ import { PlanGate } from '@/src/client/components/page-duplicator/plan-gate';
 
 const BillingPage = lazy(() => import('@/src/client/components/page-duplicator/billing-page')
     .then((module) => ({ default: module.BillingPage })));
-const ComparePage = lazy(() => import('@/src/client/components/compare/compare-page')
-    .then((module) => ({ default: module.ComparePage })));
 const DuplicateTab = lazy(() => import('@/src/client/components/page-duplicator/duplicate-tab')
     .then((module) => ({ default: module.DuplicateTab })));
 const HistoryPage = lazy(() => import('@/src/client/components/history/history-page')
@@ -138,13 +136,6 @@ function FeatureRouteContent() {
     switch (pathname) {
         case '/billing':
             route = <BillingPage />;
-            break;
-        case '/compare':
-            route = (
-                <PlanGate requiredTier="pro">
-                    <ComparePage />
-                </PlanGate>
-            );
             break;
         case '/duplicate':
             route = <DuplicateRoute />;

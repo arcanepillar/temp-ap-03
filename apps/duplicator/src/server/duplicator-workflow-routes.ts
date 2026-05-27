@@ -76,6 +76,7 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                 getPageSnapshot,
                 patchPageSeoFields,
                 publishPageWidgets,
+                resolveEntityLabel,
             } = await import('@/lib/services/bigcommerce-content');
             const {
                 buildSelectivePayload,
@@ -177,6 +178,7 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                 regions: destRegions,
             });
 
+            let seoFailed = false;
             if (copySeo && sourceEntityId && destEntityId && sourceTemplate === 'pages/page') {
                 try {
                     const seoFields = await getPageSeoFields(
@@ -193,18 +195,29 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                         seoFields,
                     );
                 } catch {
-                    // SEO copy is best-effort; widget publish already succeeded.
+                    // Widget publish already succeeded — SEO is best-effort. Signal the
+                    // client so it can warn the user rather than silently omitting fields.
+                    seoFailed = true;
                 }
             }
 
             const widgetsCopied = countWidgets(destRegions);
+
+            // Resolve names in parallel — both are best-effort and never block the copy.
+            const [sourceLabel, destLabel] = await Promise.all([
+                resolveEntityLabel(accessToken, session.storeHash, sourceTemplate, sourceEntityId, channelId),
+                resolveEntityLabel(accessToken, session.storeHash, destTemplate, destEntityId, channelId),
+            ]);
+
             await logDuplication({
                 storeHash: session.storeHash,
                 channelId,
                 sourceTemplate,
                 sourceEntity: sourceEntityId ?? null,
+                sourceLabel,
                 destTemplate,
                 destEntity: destEntityId,
+                destLabel,
                 widgetsCopied,
                 mode,
                 status: 'success',
@@ -224,7 +237,7 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                 plan.tier,
             );
 
-            return jsonResponse({ success: true, destEntityId });
+            return jsonResponse({ success: true, destEntityId, seoFailed });
         } catch (error) {
             if (session?.storeHash && body?.sourceTemplate) {
                 const { logDuplication } = await import('@/lib/db');
@@ -269,9 +282,11 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                 return jsonResponse({ error: 'Duplication history requires the Starter plan or above.' }, 403);
             }
 
-            const limitParam = getSearchParams(context.req.raw).get('limit');
+            const searchParams = getSearchParams(context.req.raw);
+            const limitParam = searchParams.get('limit');
             const limit = limitParam ? Math.min(parsePositiveInteger(limitParam, 'limit'), 200) : 50;
-            const history = await getDuplicationHistory(session.storeHash, limit);
+            const channelId = parsePositiveInteger(searchParams.get('channelId') ?? '1', 'channelId');
+            const history = await getDuplicationHistory(session.storeHash, channelId, limit);
 
             return jsonResponse({ data: history });
         } catch (error) {
@@ -344,8 +359,11 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                 channelId: point.channelId,
                 sourceTemplate: point.templateFile,
                 sourceEntity: point.entityId ?? null,
+                // RestorePoint already stores the label captured at snapshot time.
+                sourceLabel: point.pageLabel ?? null,
                 destTemplate: point.templateFile,
                 destEntity: point.entityId ?? null,
+                destLabel: point.pageLabel ?? null,
                 widgetsCopied: countWidgets(regions),
                 mode: 'full',
                 status: 'success',
@@ -436,7 +454,7 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
             const accessToken = requireAccessToken(session.accessToken);
             const { getOrCreatePlan, logDuplication } = await import('@/lib/db');
             const { assertPlanCoversChannel } = await import('@/lib/services/channel-access');
-            const { publishPageWidgets } = await import('@/lib/services/bigcommerce-content');
+            const { publishPageWidgets, resolveEntityLabel } = await import('@/lib/services/bigcommerce-content');
             const { countWidgets, normalizeRegions } = await import('@/lib/services/duplication');
             const plan = await getOrCreatePlan(session.storeHash);
 
@@ -449,9 +467,10 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
             const parsedChannelId = parsePositiveInteger(channelId, 'channelId');
 
             if (!templateFile) throw createHttpError(400, 'templateFile is required.');
-            if (!Array.isArray(regions) || regions.length === 0) {
-                throw createHttpError(400, 'regions must be a non-empty array.');
+            if (!Array.isArray(regions)) {
+                throw createHttpError(400, 'regions must be an array.');
             }
+            // Empty regions is valid — means "clear all widgets from this page."
 
             // Cross-type imports (e.g. pages/home → pages/product) are permitted — the
             // client's region reconciliation step ensures only region names valid for the
@@ -467,13 +486,19 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                 regions: normalized,
             });
 
+            const destLabel = await resolveEntityLabel(
+                accessToken, session.storeHash, templateFile, entityId, parsedChannelId,
+            );
+
             await logDuplication({
                 storeHash: session.storeHash,
                 channelId: parsedChannelId,
                 sourceTemplate: 'import',
                 sourceEntity: null,
+                sourceLabel: null,
                 destTemplate: templateFile,
                 destEntity: entityId ?? null,
+                destLabel,
                 widgetsCopied: countWidgets(normalized),
                 mode: 'full',
                 status: 'success',

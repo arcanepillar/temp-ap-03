@@ -33,9 +33,11 @@ function parseLayoutFile(raw: string): ParsedLayout {
 
     // Support both the full export envelope and a bare Region[] array.
     const regions: Region[] = Array.isArray(parsed) ? parsed : (parsed.regions ?? []);
-    if (!Array.isArray(regions) || regions.length === 0) {
+    if (!Array.isArray(regions)) {
         throw new Error('File does not contain a valid regions array.');
     }
+    // Empty regions is valid — it means "clear all widgets from this page."
+    // BC accepts an empty regions payload and the export panel allows exporting empty pages.
 
     return {
         templateFile: parsed.templateFile ?? null,
@@ -102,7 +104,7 @@ export function ImportPanel() {
     // Fetch widget templates for the destination channel as soon as remapping is needed.
     // The channel_id filter ensures only templates valid for the destination channel are
     // returned — each channel can have a different theme with different enabled templates.
-    const { data: widgetTemplatesData, isLoading: widgetTemplatesLoading } = useWidgetTemplates(
+    const { data: widgetTemplatesData, isLoading: widgetTemplatesLoading, error: widgetTemplatesError } = useWidgetTemplates(
         channelId,
         needsWidgetRemap || showMappingStep,
     );
@@ -198,7 +200,8 @@ export function ImportPanel() {
         (needsWidgetRemap && widgetTemplatesLoading) ||
         (templateFile !== null && (!destRegionsReady || destRegionsLoading))
     );
-    const canImport = parsed !== null && templateFile !== null && (!needsEntity || entityId !== null) && !isLoadingRemap;
+    const widgetTemplatesFailed = needsWidgetRemap && !!widgetTemplatesError && !widgetTemplatesLoading;
+    const canImport = parsed !== null && templateFile !== null && (!needsEntity || entityId !== null) && !isLoadingRemap && !widgetTemplatesFailed;
 
     /**
      * Checks whether the given regions need region reconciliation before submitting.
@@ -415,6 +418,12 @@ export function ImportPanel() {
                                 onChange={setEntityId}
                                 label="Destination page"
                             />
+
+                            {widgetTemplatesFailed && (
+                                <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                                    Could not load widget templates for this channel. Check your connection and try again.
+                                </p>
+                            )}
 
                             <Button
                                 onClick={handleImport}

@@ -16,15 +16,14 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-    { path: '/',          label: 'Home',          requiredTier: null },
-    { path: '/duplicate', label: 'Duplicate',     requiredTier: null },
-    { path: '/history',   label: 'History',       requiredTier: 'starter' },
-    { path: '/restore',   label: 'Restore',       requiredTier: 'starter' },
-    { path: '/editor',    label: 'Widget Editor', requiredTier: 'pro' },
-    { path: '/rearrange', label: 'Rearrange',     requiredTier: 'pro' },
-    { path: '/multipage', label: 'Multi-Page',    requiredTier: 'plus' },
-    { path: '/compare',   label: 'Compare',       requiredTier: 'pro' },
-    { path: '/layouts',   label: 'Layouts',       requiredTier: 'pro' },
+    { path: '/', label: 'Home', requiredTier: null },
+    { path: '/duplicate', label: 'Duplicate', requiredTier: null },
+    { path: '/editor', label: 'Duplicate Advanced', requiredTier: 'pro' },
+    { path: '/multipage', label: 'Multi-Page Copy', requiredTier: 'plus' },
+    { path: '/rearrange', label: 'Rearrange', requiredTier: 'pro' },
+    { path: '/layouts', label: 'Import / Export', requiredTier: 'pro' },
+    { path: '/history', label: 'History', requiredTier: 'starter' },
+    { path: '/restore', label: 'Restore', requiredTier: 'starter' },
 ];
 
 function NavLink({ item, pathname, plan, withContext }: {

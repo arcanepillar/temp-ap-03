@@ -28,8 +28,10 @@ export interface CreateDuplicationLog {
   channelId: number;
   sourceTemplate: string;
   sourceEntity?: string | null;
+  sourceLabel?: string | null;
   destTemplate: string;
   destEntity?: string | null;
+  destLabel?: string | null;
   widgetsCopied: number;
   mode: 'full' | 'selective';
   status: 'success' | 'failed';

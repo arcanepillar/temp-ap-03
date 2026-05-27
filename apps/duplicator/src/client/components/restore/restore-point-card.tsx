@@ -20,7 +20,9 @@ interface Props {
 export function RestorePointCard({ point, onRestored }: Props) {
     const [restoring, setRestoring] = useState(false);
 
-    const templateLabel = TEMPLATE_CONFIG[point.templateFile]?.label ?? point.templateFile;
+    const rawLabel = TEMPLATE_CONFIG[point.templateFile]?.label ?? point.templateFile;
+    // Restore always refers to a single page, so drop the plural suffix.
+    const templateLabel = rawLabel.replace(/Pages$/, 'Page').replace(/Posts$/, 'Post');
     const date = new Date(point.createdAt).toLocaleString();
     const triggerLabel = point.trigger === 'pre_duplicate' ? 'Before copy' : 'Manual';
 
@@ -41,12 +43,20 @@ export function RestorePointCard({ point, onRestored }: Props) {
         }
     }
 
+    const entityLine = point.pageLabel
+        ? `${point.pageLabel} (ID: #${point.entityId})`
+        : point.entityId
+            ? `ID: #${point.entityId}`
+            : null;
+
     return (
         <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-3">
             <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                     {templateLabel}
-                    {point.entityId ? ` #${point.entityId}` : ''}
+                </p>
+                <p className="truncate text-sm font-medium">
+                    {entityLine ?? 'All pages'}
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                     {point.widgetCount} widget{point.widgetCount !== 1 ? 's' : ''}

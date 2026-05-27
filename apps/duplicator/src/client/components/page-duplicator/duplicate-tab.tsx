@@ -114,6 +114,12 @@ export function DuplicateTab({ channelId, plan }: Props) {
             description: `Content copied to page #${result.destEntityId}. Open Page Builder to preview it.`,
         });
 
+        if (result.seoFailed) {
+            toast.warning('SEO fields could not be transferred.', {
+                description: 'Widgets were copied successfully. Update SEO fields manually in Page Builder.',
+            });
+        }
+
         const snapshotKey = buildPageSnapshotKey(channelId, destTemplateFile, result.destEntityId);
         setDestMode('existing');
         setDestEntityId(result.destEntityId);

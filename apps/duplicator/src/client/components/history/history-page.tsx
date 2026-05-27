@@ -3,16 +3,56 @@
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useDuplicationHistory } from '@/hooks/use-duplication-history';
+import { useAppShell } from '@/context/app-shell';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { TEMPLATE_CONFIG } from '@/types';
+import type { DuplicationLogEntry } from '@/hooks/use-duplication-history';
 
 /**
- * Full-page audit trail of duplication attempts. Failed entries get a destructive
+ * Formats an entity as "Page Name (ID: #5)" with label, or "ID: #5" for pre-migration rows.
+ * Returns null for singletons (no entityId).
+ */
+function formatEntity(label: string | null, id: string | null): string | null {
+    if (!id) return null;
+    return label ? `${label} (ID: #${id})` : `ID: #${id}`;
+}
+
+/**
+ * Renders the history entry header: template type in small muted text on top,
+ * then "Source Name (ID: #5) → Dest Name (ID: #7)" below.
+ */
+function EntryTitle({ entry }: { entry: DuplicationLogEntry }) {
+    const isImport = entry.sourceTemplate === 'import';
+
+    // For imports the template type comes from the destination (where the layout landed).
+    const templateLabel = TEMPLATE_CONFIG[isImport ? entry.destTemplate : entry.sourceTemplate]?.label
+        ?? (isImport ? 'Import' : entry.sourceTemplate);
+
+    const source = isImport ? 'Import' : (formatEntity(entry.sourceLabel, entry.sourceEntity) ?? 'All pages');
+    const dest = formatEntity(entry.destLabel, entry.destEntity ?? null) ?? 'new page';
+
+    return (
+        <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                {templateLabel}
+            </p>
+            <p className="truncate text-sm font-medium">
+                {source}
+                {' → '}
+                {dest}
+            </p>
+        </div>
+    );
+}
+
+/**
+ * Full-page audit trail scoped to the active channel. Failed entries get a destructive
  * left-border accent so status is scannable without reading the icon.
  */
 export function HistoryPage() {
-    // Always fetch — this is the dedicated history route, not a lazy drawer.
-    const { data, isLoading } = useDuplicationHistory(true);
+    const { channelId } = useAppShell();
+    const { data, isLoading } = useDuplicationHistory(true, channelId);
     const entries = data?.data ?? [];
 
     return (
@@ -21,7 +61,7 @@ export function HistoryPage() {
                 <div className="mb-6">
                     <h1 className="text-base font-semibold">History</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Audit trail of every duplication attempt with status and widget counts.
+                        Duplication attempts for channel {channelId}.
                     </p>
                 </div>
 
@@ -32,7 +72,7 @@ export function HistoryPage() {
 
                     {!isLoading && entries.length === 0 && (
                         <p className="py-16 text-center text-sm text-muted-foreground">
-                            No duplications yet.
+                            No duplications yet for this channel.
                         </p>
                     )}
 
@@ -47,19 +87,7 @@ export function HistoryPage() {
                             )}
                         >
                             <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0 flex-1">
-                                    <p className="truncate text-sm font-medium">
-                                        {entry.sourceTemplate}
-                                        {entry.sourceEntity ? ` #${entry.sourceEntity}` : ''}
-                                        {' → '}
-                                        {entry.destEntity ? `#${entry.destEntity}` : 'new'}
-                                    </p>
-                                    <p className="mt-0.5 text-xs text-muted-foreground">
-                                        {entry.widgetsCopied} widget{entry.widgetsCopied !== 1 ? 's' : ''} copied
-                                        {' · '}
-                                        {new Date(entry.createdAt).toLocaleDateString()}
-                                    </p>
-                                </div>
+                                <EntryTitle entry={entry} />
                                 <div className="flex shrink-0 items-center gap-1">
                                     {entry.mode === 'selective' && (
                                         <Badge variant="outline" className="text-[10px]">Selective</Badge>
@@ -75,6 +103,11 @@ export function HistoryPage() {
                                     </Badge>
                                 </div>
                             </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {entry.widgetsCopied} widget{entry.widgetsCopied !== 1 ? 's' : ''} copied
+                                {' · '}
+                                {new Date(entry.createdAt).toLocaleDateString()}
+                            </p>
                             {entry.errorMessage && (
                                 <p className="mt-1.5 rounded bg-destructive/10 px-2 py-1 text-xs text-destructive">
                                     {entry.errorMessage}

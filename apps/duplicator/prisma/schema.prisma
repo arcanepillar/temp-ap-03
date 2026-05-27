@@ -96,8 +96,12 @@ model DuplicationLog {
   channelId      Int      @default(1)
   sourceTemplate String
   sourceEntity   String?
+  /// Human-readable name of the source entity captured at copy time (e.g. "My Homepage").
+  sourceLabel    String?
   destTemplate   String
   destEntity     String?
+  /// Human-readable name of the destination entity captured at copy time.
+  destLabel      String?
   widgetsCopied  Int
   mode           String   @default("full")
   status         String   @default("success")

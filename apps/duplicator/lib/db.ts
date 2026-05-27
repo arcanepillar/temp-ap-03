@@ -262,13 +262,15 @@ export async function logDuplication(data: CreateDuplicationLog): Promise<Duplic
 /**
  * History is stored newest-first because the UI never paginates backward today and
  * the most recent copy attempts are the ones users inspect first.
+ * channelId filters to the merchant's currently selected storefront channel.
  */
 export async function getDuplicationHistory(
     storeHash: string,
+    channelId: number,
     limit = 50,
 ): Promise<DuplicationLog[]> {
     return prisma.duplicationLog.findMany({
-        where: { storeHash },
+        where: { storeHash, channelId },
         orderBy: { createdAt: 'desc' },
         take: limit,
     });

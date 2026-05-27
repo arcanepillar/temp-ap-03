@@ -42,4 +42,6 @@ export type WidgetSelection = ItemSelection;
 export interface DuplicateResponse {
   success: boolean;
   destEntityId: string;
+  /** True when widget publish succeeded but SEO field copy failed. Client should warn. */
+  seoFailed?: boolean;
 }

@@ -107,6 +107,7 @@ export function MultiPageTab({ channelId }: Props) {
             label: `Page #${d.entityId}`,
             status: 'pending',
         }));
+        // Clear stale results from any previous run before starting.
         setProgress(initialProgress);
         setIsRunning(true);
 

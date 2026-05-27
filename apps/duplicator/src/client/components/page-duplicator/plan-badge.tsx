@@ -32,7 +32,7 @@ export function PlanBadge() {
             </Badge>
             {plan.tier === 'free' && (
                 <span className="text-xs text-muted-foreground">
-                    {plan.remaining} / 5 duplications remaining
+                    {plan.remaining ?? 0} / 5 duplications remaining
                 </span>
             )}
         </div>

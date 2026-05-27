@@ -8,8 +8,10 @@ export interface DuplicationLogEntry {
     channelId: number;
     sourceTemplate: string;
     sourceEntity: string | null;
+    sourceLabel: string | null;
     destTemplate: string;
     destEntity: string | null;
+    destLabel: string | null;
     widgetsCopied: number;
     mode: string;
     status: string;
@@ -18,12 +20,12 @@ export interface DuplicationLogEntry {
 }
 
 /**
- * History is drawer-driven, so callers can disable the fetch entirely until the UI
- * actually needs the data.
+ * Fetches duplication history scoped to the merchant's selected channel.
+ * `enabled` allows callers to defer the fetch until the history page is actually mounted.
  */
-export function useDuplicationHistory(enabled: boolean) {
+export function useDuplicationHistory(enabled: boolean, channelId: number) {
     return useSWR<{ data: DuplicationLogEntry[] }>(
-        enabled ? '/api/history' : null,
+        enabled ? `/api/history?channelId=${channelId}` : null,
         fetcher,
     );
 }

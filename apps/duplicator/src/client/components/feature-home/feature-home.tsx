@@ -10,7 +10,6 @@ import {
     History,
     RotateCcw,
     Download,
-    GitCompareArrows,
     CheckCircle2,
     Circle,
     ArrowRight,
@@ -18,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { FeatureCard } from './feature-card';
 import { useDuplicationHistory } from '@/hooks/use-duplication-history';
+import { useAppShell } from '@/context/app-shell';
 import { useSession } from '@/context/session';
 import { useRouter } from '@/lib/navigation';
 
@@ -101,13 +101,6 @@ const FEATURES = [
         href: '/layouts',
         requiredTier: 'pro' as const,
     },
-    {
-        title: 'Compare',
-        description: 'Compare two pages side-by-side before committing a copy.',
-        icon: GitCompareArrows,
-        href: '/compare',
-        requiredTier: 'pro' as const,
-    },
 ] as const;
 
 interface StepProps {
@@ -144,7 +137,8 @@ function Step({ done, label, actionLabel, onAction }: StepProps) {
  * duplication. Disappears automatically once all steps are done.
  */
 function GettingStartedChecklist() {
-    const { data: historyData, isLoading } = useDuplicationHistory(true);
+    const { channelId } = useAppShell();
+    const { data: historyData, isLoading } = useDuplicationHistory(true, channelId);
     const { withContext } = useSession();
     const router = useRouter();
 

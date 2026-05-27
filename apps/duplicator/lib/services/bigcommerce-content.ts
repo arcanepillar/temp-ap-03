@@ -269,6 +269,67 @@ export async function listBlogPosts(
     return posts.map(({ id, title }) => ({ id, name: title }));
 }
 
+/**
+ * Resolves a human-readable name for an entity given its template type and ID.
+ * Called at duplication log-write time so the label is frozen at the moment of the
+ * operation — rename or deletion of the entity later doesn't corrupt history.
+ *
+ * Returns null for singleton templates (no entityId), unknown template types, or
+ * when the BC API call fails (label is best-effort, never blocks the copy).
+ */
+export async function resolveEntityLabel(
+    accessToken: string,
+    storeHash: string,
+    templateFile: string,
+    entityId: string | null | undefined,
+    channelId: number,
+): Promise<string | null> {
+    if (!entityId) return null;
+
+    try {
+        const bc = bigcommerceClient(accessToken, storeHash);
+
+        if (templateFile === 'pages/page') {
+            const res = await bc.get(
+                `/content/pages/${entityId}?channel_id=${channelId}&include_fields=name`,
+            ) as BCItemResponse<{ name?: string }>;
+            return res.data.name ?? null;
+        }
+
+        if (templateFile === 'pages/category') {
+            const res = await bc.get(
+                `/catalog/categories/${entityId}?include_fields=name`,
+            ) as BCItemResponse<{ name?: string }>;
+            return res.data.name ?? null;
+        }
+
+        if (templateFile === 'pages/product') {
+            const res = await bc.get(
+                `/catalog/products/${entityId}?include_fields=name`,
+            ) as BCItemResponse<{ name?: string }>;
+            return res.data.name ?? null;
+        }
+
+        if (templateFile === 'pages/brand') {
+            const res = await bc.get(
+                `/catalog/brands/${entityId}?include_fields=name`,
+            ) as BCItemResponse<{ name?: string }>;
+            return res.data.name ?? null;
+        }
+
+        if (templateFile === 'pages/blog-post') {
+            // Blog posts are v2 — returns a bare object, not a { data } envelope.
+            const bcV2 = bigcommerceClient(accessToken, storeHash, 'v2');
+            const res = await bcV2.get(`/blog/posts/${entityId}`) as { title?: string };
+            return res.title ?? null;
+        }
+    } catch {
+        // Label resolution is best-effort — never block the copy or restore log write.
+    }
+
+    return null;
+}
+
 export interface BCWidgetTemplate {
     uuid: string;
     name: string;
