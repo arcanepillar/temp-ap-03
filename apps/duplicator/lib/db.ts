@@ -264,13 +264,34 @@ export async function logDuplication(data: CreateDuplicationLog): Promise<Duplic
  * the most recent copy attempts are the ones users inspect first.
  * channelId filters to the merchant's currently selected storefront channel.
  */
+export interface DuplicationHistoryFilters {
+    /** Only return entries with this status ('success' | 'failed'). Omit for all. */
+    status?: string;
+    /** Only return entries created within the last N days. Omit for all time. */
+    days?: number;
+}
+
+/**
+ * Returns the duplication history for a store scoped to a specific channel.
+ * Supports optional status and date range filters so merchants can find specific operations.
+ */
 export async function getDuplicationHistory(
     storeHash: string,
     channelId: number,
     limit = 50,
+    filters: DuplicationHistoryFilters = {},
 ): Promise<DuplicationLog[]> {
+    const since = filters.days && filters.days > 0
+        ? (() => { const d = new Date(); d.setDate(d.getDate() - filters.days!); return d; })()
+        : undefined;
+
     return prisma.duplicationLog.findMany({
-        where: { storeHash, channelId },
+        where: {
+            storeHash,
+            channelId,
+            ...(filters.status ? { status: filters.status } : {}),
+            ...(since ? { createdAt: { gte: since } } : {}),
+        },
         orderBy: { createdAt: 'desc' },
         take: limit,
     });

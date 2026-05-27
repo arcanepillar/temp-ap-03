@@ -1,8 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDuplicationHistory } from '@/hooks/use-duplication-history';
+import type { DuplicationHistoryFilters } from '@/hooks/use-duplication-history';
 import { useAppShell } from '@/context/app-shell';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -46,14 +50,30 @@ function EntryTitle({ entry }: { entry: DuplicationLogEntry }) {
     );
 }
 
+const DAY_OPTIONS: { label: string; value: number | undefined }[] = [
+    { label: 'All time', value: undefined },
+    { label: 'Last 7 days', value: 7 },
+    { label: 'Last 30 days', value: 30 },
+    { label: 'Last 90 days', value: 90 },
+];
+
 /**
- * Full-page audit trail scoped to the active channel. Failed entries get a destructive
- * left-border accent so status is scannable without reading the icon.
+ * Full-page audit trail scoped to the active channel. Supports filtering by status
+ * (success/failed) and date range (last 7/30/90 days or all time).
+ * Failed entries get a destructive left-border accent so status is scannable without reading the icon.
  */
 export function HistoryPage() {
     const { channelId } = useAppShell();
-    const { data, isLoading } = useDuplicationHistory(true, channelId);
+    const [statusFilter, setStatusFilter] = useState<DuplicationHistoryFilters['status']>(undefined);
+    const [daysFilter, setDaysFilter] = useState<number | undefined>(undefined);
+
+    const { data, isLoading } = useDuplicationHistory(true, channelId, {
+        status: statusFilter,
+        days: daysFilter,
+    });
     const entries = data?.data ?? [];
+
+    const isFiltered = statusFilter !== undefined || daysFilter !== undefined;
 
     return (
         <div className="flex-1 overflow-y-auto p-6">
@@ -65,6 +85,48 @@ export function HistoryPage() {
                     </p>
                 </div>
 
+                {/* Filter bar */}
+                <div className="mb-4 flex items-center gap-3">
+                    <Select
+                        value={statusFilter ?? 'all'}
+                        onValueChange={(v) => setStatusFilter(v === 'all' ? undefined : v as DuplicationHistoryFilters['status'])}
+                    >
+                        <SelectTrigger className="h-8 w-36 text-xs">
+                            <SelectValue placeholder="All statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all" className="text-xs">All statuses</SelectItem>
+                            <SelectItem value="success" className="text-xs">Success only</SelectItem>
+                            <SelectItem value="failed" className="text-xs">Failed only</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    <div className="flex items-center gap-1">
+                        {DAY_OPTIONS.map((opt) => (
+                            <Button
+                                key={opt.label}
+                                size="sm"
+                                variant={daysFilter === opt.value ? 'secondary' : 'ghost'}
+                                className="h-8 px-2.5 text-xs"
+                                onClick={() => setDaysFilter(opt.value)}
+                            >
+                                {opt.label}
+                            </Button>
+                        ))}
+                    </div>
+
+                    {isFiltered && (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            className="ml-auto h-8 px-2.5 text-xs text-muted-foreground"
+                            onClick={() => { setStatusFilter(undefined); setDaysFilter(undefined); }}
+                        >
+                            Clear filters
+                        </Button>
+                    )}
+                </div>
+
                 <div className="flex flex-col gap-3">
                     {isLoading && Array.from({ length: 8 }).map((_, i) => (
                         <Skeleton key={i} className="h-16 w-full rounded-lg" />
@@ -72,7 +134,9 @@ export function HistoryPage() {
 
                     {!isLoading && entries.length === 0 && (
                         <p className="py-16 text-center text-sm text-muted-foreground">
-                            No duplications yet for this channel.
+                            {isFiltered
+                                ? 'No entries match the current filters.'
+                                : 'No duplications yet for this channel.'}
                         </p>
                     )}
 

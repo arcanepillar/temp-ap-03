@@ -14,6 +14,7 @@ import { TemplateSelector } from './template-selector';
 import { EMPTY_PAGE } from './destination-panel';
 import { useDuplicate } from '@/hooks/use-duplicate';
 import { buildPageSnapshotKey } from '@/hooks/use-page-snapshot';
+import { useSessionInfo } from '@/hooks/use-session-info';
 import { useSWRConfig } from 'swr';
 import { TEMPLATE_CONFIG } from '@/types';
 import type { PlanInfo } from '@/types';
@@ -45,6 +46,7 @@ function StepLabel({ number, label }: { number: number; label: string }) {
 export function DuplicateTab({ channelId, plan }: Props) {
     const { mutate } = useSWRConfig();
     const { duplicate, isLoading } = useDuplicate();
+    const { data: sessionInfo } = useSessionInfo();
 
     const [templateFile, setTemplateFile] = useState<string | null>(null);
     const [sourceEntityId, setSourceEntityId] = useState<string | null>(null);
@@ -74,7 +76,14 @@ export function DuplicateTab({ channelId, plan }: Props) {
             ? isSingleton || destEntityId !== null
             : newPageData.name.trim() !== '' && newPageData.url.trim() !== '');
 
-    const canCopy = sourceValid && destValid;
+    // Prevent copying a page onto itself — BC would execute the write but nothing would change.
+    const isSelfCopy =
+        !isSingleton &&
+        destMode === 'existing' &&
+        sourceEntityId !== null &&
+        sourceEntityId === destEntityId;
+
+    const canCopy = sourceValid && destValid && !isSelfCopy;
     const hitFreeLimit = plan?.tier === 'free' && (plan.remaining ?? 1) <= 0;
 
     const handleTemplateChange = (t: string) => {
@@ -110,8 +119,23 @@ export function DuplicateTab({ channelId, plan }: Props) {
             return;
         }
 
+        // Build a direct Page Builder link for standard content pages. Catalog entity types
+        // (categories, products, brands) don't have a Page Builder entry point via this URL.
+        const pageBuilderUrl = templateFile === 'pages/page' && sessionInfo?.storeHash
+            ? `https://store-${sessionInfo.storeHash}.mybigcommerce.com/manage/page-builder?channelId=${channelId}&pageId=${result.destEntityId}`
+            : null;
+
         toast.success('Page duplicated successfully!', {
-            description: `Content copied to page #${result.destEntityId}. Open Page Builder to preview it.`,
+            description: pageBuilderUrl ? (
+                <span>
+                    Content copied to page #{result.destEntityId}.{' '}
+                    <a href={pageBuilderUrl} target="_blank" rel="noreferrer" className="underline">
+                        Open Page Builder
+                    </a>
+                </span>
+            ) : (
+                `Content copied to page #${result.destEntityId}.`
+            ),
         });
 
         if (result.seoFailed) {
@@ -207,13 +231,20 @@ export function DuplicateTab({ channelId, plan }: Props) {
 
                             {/* Existing entity picker (non-singletons in existing mode) */}
                             {destMode === 'existing' && !isSingleton && (
-                                <EntitySelector
-                                    templateFile={destTemplateFile}
-                                    channelId={channelId}
-                                    value={destEntityId}
-                                    onChange={setDestEntityId}
-                                    label="Destination page"
-                                />
+                                <>
+                                    <EntitySelector
+                                        templateFile={destTemplateFile}
+                                        channelId={channelId}
+                                        value={destEntityId}
+                                        onChange={setDestEntityId}
+                                        label="Destination page"
+                                    />
+                                    {isSelfCopy && (
+                                        <p className="text-xs text-destructive">
+                                            Source and destination cannot be the same page.
+                                        </p>
+                                    )}
+                                </>
                             )}
 
                             {/* Singletons have exactly one page — no picker needed */}

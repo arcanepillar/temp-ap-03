@@ -204,7 +204,7 @@ export function FeatureHome() {
                             icon={f.icon}
                             href={f.href}
                             requiredTier={f.requiredTier}
-                            comingSoon={(f as { comingSoon?: boolean }).comingSoon ?? false}
+                            comingSoon={false}
                         />
                     ))}
                 </div>

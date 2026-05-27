@@ -286,7 +286,14 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
             const limitParam = searchParams.get('limit');
             const limit = limitParam ? Math.min(parsePositiveInteger(limitParam, 'limit'), 200) : 50;
             const channelId = parsePositiveInteger(searchParams.get('channelId') ?? '1', 'channelId');
-            const history = await getDuplicationHistory(session.storeHash, channelId, limit);
+
+            // Optional filters: ?status=failed|success and ?days=7|30
+            const statusParam = searchParams.get('status');
+            const status = statusParam === 'success' || statusParam === 'failed' ? statusParam : undefined;
+            const daysParam = searchParams.get('days');
+            const days = daysParam ? Math.min(parsePositiveInteger(daysParam, 'days'), 365) : undefined;
+
+            const history = await getDuplicationHistory(session.storeHash, channelId, limit, { status, days });
 
             return jsonResponse({ data: history });
         } catch (error) {

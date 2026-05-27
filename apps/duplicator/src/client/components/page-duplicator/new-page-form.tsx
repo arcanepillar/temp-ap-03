@@ -45,7 +45,13 @@ export function NewPageForm({ value, onChange, disabled }: Props) {
                     className="h-8 text-sm"
                     placeholder="/my-new-page/"
                     value={value.url}
-                    onChange={(e) => onChange({ ...value, url: e.target.value })}
+                    onChange={(e) => {
+                        let url = e.target.value;
+                        // BC requires URLs to start with /. Auto-prefix so the merchant doesn't
+                        // have to think about it — silently correct rather than block.
+                        if (url.length > 0 && !url.startsWith('/')) url = '/' + url;
+                        onChange({ ...value, url });
+                    }}
                     disabled={disabled}
                 />
             </div>
