@@ -116,26 +116,35 @@ describe('createPlacement', () => {
             .rejects.toMatchObject({ status: 409 });
     });
 
-    it('calls the BC placements API and stores the returned UUID', async () => {
+    it('calls BC widgets then placements API and stores both UUIDs', async () => {
         wcFindUniqueMock.mockResolvedValue(makeConfigWithInstance('tmpl-uuid'));
-        bcPostMock.mockResolvedValue({ data: { uuid: 'pl-uuid-new' } });
-        wpCreateMock.mockResolvedValue(makePlacement({ bcPlacementUuid: 'pl-uuid-new' }));
+        // First call → widget instance creation; second call → placement creation.
+        bcPostMock
+            .mockResolvedValueOnce({ data: { uuid: 'widget-uuid-new' } })
+            .mockResolvedValueOnce({ data: { uuid: 'pl-uuid-new' } });
+        wpCreateMock.mockResolvedValue(makePlacement({ bcWidgetUuid: 'widget-uuid-new', bcPlacementUuid: 'pl-uuid-new' }));
 
         const result = await createPlacement(STORE, ACCESS, CREATE_INPUT);
 
-        expect(bcPostMock).toHaveBeenCalledWith('/content/placements', expect.objectContaining({
+        expect(bcPostMock).toHaveBeenNthCalledWith(1, '/content/widgets', expect.objectContaining({
+            widget_template_uuid: 'tmpl-uuid',
+        }));
+        expect(bcPostMock).toHaveBeenNthCalledWith(2, '/content/placements', expect.objectContaining({
+            widget_uuid: 'widget-uuid-new',
             template_file: 'pages/home',
             region: 'header',
         }));
         expect(wpCreateMock).toHaveBeenCalledWith(expect.objectContaining({
-            data: expect.objectContaining({ bcPlacementUuid: 'pl-uuid-new' }),
+            data: expect.objectContaining({ bcWidgetUuid: 'widget-uuid-new', bcPlacementUuid: 'pl-uuid-new' }),
         }));
         expect(result.bcPlacementUuid).toBe('pl-uuid-new');
     });
 
     it('resolves BC UUID from a merchant template when merchantWidgetTemplateId is set', async () => {
         mtFindFirstMock.mockResolvedValue({ id: 5, storeHash: STORE, bcTemplateUuid: 'mt-uuid' });
-        bcPostMock.mockResolvedValue({ data: { uuid: 'pl-uuid-mt' } });
+        bcPostMock
+            .mockResolvedValueOnce({ data: { uuid: 'widget-uuid-mt' } })
+            .mockResolvedValueOnce({ data: { uuid: 'pl-uuid-mt' } });
         wpCreateMock.mockResolvedValue(makePlacement({ bcPlacementUuid: 'pl-uuid-mt', widgetConfigId: null, merchantWidgetTemplateId: 5 }));
 
         await createPlacement(STORE, ACCESS, {
@@ -143,8 +152,11 @@ describe('createPlacement', () => {
             merchantWidgetTemplateId: 5,
         });
 
-        expect(bcPostMock).toHaveBeenCalledWith('/content/placements', expect.objectContaining({
-            widget: expect.objectContaining({ widget_template: { uuid: 'mt-uuid' } }),
+        expect(bcPostMock).toHaveBeenNthCalledWith(1, '/content/widgets', expect.objectContaining({
+            widget_template_uuid: 'mt-uuid',
+        }));
+        expect(bcPostMock).toHaveBeenNthCalledWith(2, '/content/placements', expect.objectContaining({
+            widget_uuid: 'widget-uuid-mt',
         }));
     });
 
@@ -194,19 +206,20 @@ describe('deletePlacement', () => {
             .rejects.toMatchObject({ status: 404 });
     });
 
-    it('deletes the BC placement before removing the local row', async () => {
-        wpFindFirstMock.mockResolvedValue(makePlacement());
+    it('deletes the BC placement and widget before removing the local row', async () => {
+        wpFindFirstMock.mockResolvedValue(makePlacement({ bcWidgetUuid: 'wgt-uuid-1', bcPlacementUuid: 'pl-uuid-1' }));
         bcDeleteMock.mockResolvedValue({});
         wpDeleteMock.mockResolvedValue(undefined);
 
         await deletePlacement(STORE, 1, ACCESS);
 
         expect(bcDeleteMock).toHaveBeenCalledWith('/content/placements/pl-uuid-1');
+        expect(bcDeleteMock).toHaveBeenCalledWith('/content/widgets/wgt-uuid-1');
         expect(wpDeleteMock).toHaveBeenCalled();
     });
 
     it('still deletes the local row even when the BC delete fails', async () => {
-        wpFindFirstMock.mockResolvedValue(makePlacement());
+        wpFindFirstMock.mockResolvedValue(makePlacement({ bcWidgetUuid: 'wgt-uuid-1' }));
         bcDeleteMock.mockRejectedValue(new Error('BC 404'));
         wpDeleteMock.mockResolvedValue(undefined);
 
@@ -215,13 +228,15 @@ describe('deletePlacement', () => {
         expect(wpDeleteMock).toHaveBeenCalled();
     });
 
-    it('skips the BC API call when no bcPlacementUuid is stored', async () => {
-        wpFindFirstMock.mockResolvedValue(makePlacement({ bcPlacementUuid: null }));
+    it('skips BC placement delete when no bcPlacementUuid is stored, still tries widget delete', async () => {
+        wpFindFirstMock.mockResolvedValue(makePlacement({ bcPlacementUuid: null, bcWidgetUuid: 'wgt-only' }));
+        bcDeleteMock.mockResolvedValue({});
         wpDeleteMock.mockResolvedValue(undefined);
 
         await deletePlacement(STORE, 1, ACCESS);
 
-        expect(bcDeleteMock).not.toHaveBeenCalled();
+        expect(bcDeleteMock).not.toHaveBeenCalledWith(expect.stringContaining('/content/placements'));
+        expect(bcDeleteMock).toHaveBeenCalledWith('/content/widgets/wgt-only');
     });
 });
 
@@ -276,10 +291,12 @@ describe('copyPlacementToChannel', () => {
     it('creates the placement in the target channel', async () => {
         const src = makePlacement({ channelId: 1, label: 'Hero' });
         wpFindFirstMock.mockResolvedValue(src);
-        // createPlacement calls wcFindUnique for BC UUID resolution then bcPost + wpCreate
+        // createPlacement: first BC call creates widget instance, second creates placement.
         wcFindUniqueMock.mockResolvedValue(makeConfigWithInstance('tmpl-uuid'));
-        bcPostMock.mockResolvedValue({ data: { uuid: 'pl-copy-uuid' } });
-        wpCreateMock.mockResolvedValue(makePlacement({ channelId: 2, bcPlacementUuid: 'pl-copy-uuid' }));
+        bcPostMock
+            .mockResolvedValueOnce({ data: { uuid: 'wgt-copy-uuid' } })
+            .mockResolvedValueOnce({ data: { uuid: 'pl-copy-uuid' } });
+        wpCreateMock.mockResolvedValue(makePlacement({ channelId: 2, bcWidgetUuid: 'wgt-copy-uuid', bcPlacementUuid: 'pl-copy-uuid' }));
 
         const copy = await copyPlacementToChannel(STORE, 1, 2, ACCESS);
 
@@ -293,7 +310,9 @@ describe('copyPlacementToChannel', () => {
         const src = makePlacement({ label: 'Banner' });
         wpFindFirstMock.mockResolvedValue(src);
         wcFindUniqueMock.mockResolvedValue(makeConfigWithInstance('uuid'));
-        bcPostMock.mockResolvedValue({ data: { uuid: 'p2' } });
+        bcPostMock
+            .mockResolvedValueOnce({ data: { uuid: 'wgt-p2' } })
+            .mockResolvedValueOnce({ data: { uuid: 'p2' } });
         wpCreateMock.mockResolvedValue(makePlacement({ label: 'Banner (copy)' }));
 
         await copyPlacementToChannel(STORE, 1, 2, ACCESS);

@@ -119,10 +119,12 @@ export function DuplicateTab({ channelId, plan }: Props) {
             return;
         }
 
-        // Build a direct Page Builder link for standard content pages. Catalog entity types
-        // (categories, products, brands) don't have a Page Builder entry point via this URL.
-        const pageBuilderUrl = templateFile === 'pages/page' && sessionInfo?.storeHash
-            ? `https://store-${sessionInfo.storeHash}.mybigcommerce.com/manage/page-builder?channelId=${channelId}&pageId=${result.destEntityId}`
+        // Build a direct Page Builder deep-link for standard content pages.
+        // BC Page Builder does not support `?pageId=N` — it uses `?redirectIframeUrl=/slug/`
+        // to open the editor at a specific page. Catalog entity types (categories, products,
+        // brands) have no equivalent entry point so we only link for `pages/page` templates.
+        const pageBuilderUrl = templateFile === 'pages/page' && sessionInfo?.storeHash && result.destPageUrl
+            ? `https://store-${sessionInfo.storeHash}.mybigcommerce.com/manage/page-builder?channelId=${channelId}&redirectIframeUrl=${encodeURIComponent(result.destPageUrl)}`
             : null;
 
         toast.success('Page duplicated successfully!', {

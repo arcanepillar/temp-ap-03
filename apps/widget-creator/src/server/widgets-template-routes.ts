@@ -111,9 +111,11 @@ export function registerWidgetsTemplateRoutes(app: Hono) {
             const plan = await getOrCreatePlan(session.storeHash);
 
             const body = await context.req.json() as Record<string, unknown>;
-            if (!body.name || typeof body.name !== 'string') {
+            const name = typeof body.name === 'string' ? body.name.trim() : '';
+            if (!name) {
                 throw createHttpError(400, 'name is required.');
             }
+            body.name = name;
             await validateAuthoringInput(body);
 
             const { createMerchantTemplate } = await import('@/lib/services/merchant-templates');
@@ -124,6 +126,9 @@ export function registerWidgetsTemplateRoutes(app: Hono) {
                 plan.tier,
                 session.user.id,
             );
+
+            const { recordEvent } = await import('@/lib/events');
+            recordEvent(session.storeHash, 'template.created', { templateId: template.id }, plan.tier);
 
             return jsonResponse(template, 201);
         } catch (error) {
@@ -140,9 +145,11 @@ export function registerWidgetsTemplateRoutes(app: Hono) {
 
             const body = await context.req.json() as Record<string, unknown>;
             const importedTemplate = extractImportedTemplate(body);
-            if (!importedTemplate.template.name || typeof importedTemplate.template.name !== 'string') {
+            const importedName = typeof importedTemplate.template.name === 'string' ? importedTemplate.template.name.trim() : '';
+            if (!importedName) {
                 throw createHttpError(400, 'name is required.');
             }
+            importedTemplate.template.name = importedName;
             await validateAuthoringInput(importedTemplate.template as unknown as Record<string, unknown>);
 
             const { importMerchantTemplate } = await import('@/lib/services/merchant-templates');
@@ -153,6 +160,9 @@ export function registerWidgetsTemplateRoutes(app: Hono) {
                 plan.tier,
                 session.user.id,
             );
+
+            const { recordEvent } = await import('@/lib/events');
+            recordEvent(session.storeHash, 'template.imported', { templateId: template.id }, plan.tier);
 
             return jsonResponse(template, 201);
         } catch (error) {
@@ -189,13 +199,17 @@ export function registerWidgetsTemplateRoutes(app: Hono) {
             const accessToken = requireAccessToken(session.accessToken, 'Missing access token.');
             const { getOrCreatePlan } = await import('@/lib/db');
             const plan = await getOrCreatePlan(session.storeHash);
+            const templateId = parsePositiveInteger(context.req.param('id'), 'template id');
             const { exportMerchantTemplate } = await import('@/lib/services/merchant-templates');
             const exportedTemplate = await exportMerchantTemplate(
                 session.storeHash,
-                parsePositiveInteger(context.req.param('id'), 'template id'),
+                templateId,
                 accessToken,
                 plan.tier,
             );
+
+            const { recordEvent } = await import('@/lib/events');
+            recordEvent(session.storeHash, 'template.exported', { templateId }, plan.tier);
 
             return jsonResponse(exportedTemplate);
         } catch (error) {
@@ -227,15 +241,20 @@ export function registerWidgetsTemplateRoutes(app: Hono) {
             const accessToken = requireAccessToken(session.accessToken, 'Missing access token.');
             const { getOrCreatePlan } = await import('@/lib/db');
             const plan = await getOrCreatePlan(session.storeHash);
+            const templateId = parsePositiveInteger(context.req.param('id'), 'template id');
+            const versionId = parsePositiveInteger(context.req.param('versionId'), 'version id');
             const { rollbackMerchantTemplate } = await import('@/lib/services/merchant-templates');
             const template = await rollbackMerchantTemplate(
                 session.storeHash,
-                parsePositiveInteger(context.req.param('id'), 'template id'),
-                parsePositiveInteger(context.req.param('versionId'), 'version id'),
+                templateId,
+                versionId,
                 accessToken,
                 plan.tier,
                 session.user.id,
             );
+
+            const { recordEvent } = await import('@/lib/events');
+            recordEvent(session.storeHash, 'template.rollback', { templateId, versionId }, plan.tier);
 
             return jsonResponse(template);
         } catch (error) {
@@ -251,20 +270,26 @@ export function registerWidgetsTemplateRoutes(app: Hono) {
             const plan = await getOrCreatePlan(session.storeHash);
 
             const body = await context.req.json() as Record<string, unknown>;
-            if (!body.name || typeof body.name !== 'string') {
+            const name = typeof body.name === 'string' ? body.name.trim() : '';
+            if (!name) {
                 throw createHttpError(400, 'name is required.');
             }
+            body.name = name;
             await validateAuthoringInput(body);
 
+            const templateId = parsePositiveInteger(context.req.param('id'), 'template id');
             const { updateMerchantTemplate } = await import('@/lib/services/merchant-templates');
             const template = await updateMerchantTemplate(
                 session.storeHash,
-                parsePositiveInteger(context.req.param('id'), 'template id'),
+                templateId,
                 accessToken,
                 buildMerchantTemplateInput(body),
                 plan.tier,
                 session.user.id,
             );
+
+            const { recordEvent } = await import('@/lib/events');
+            recordEvent(session.storeHash, 'template.updated', { templateId }, plan.tier);
 
             return jsonResponse(template);
         } catch (error) {
@@ -276,12 +301,16 @@ export function registerWidgetsTemplateRoutes(app: Hono) {
         try {
             const session = await getSession(context.req.raw);
             const accessToken = requireAccessToken(session.accessToken, 'Missing access token.');
+            const templateId = parsePositiveInteger(context.req.param('id'), 'template id');
             const { deleteMerchantTemplate } = await import('@/lib/services/merchant-templates');
             await deleteMerchantTemplate(
                 session.storeHash,
-                parsePositiveInteger(context.req.param('id'), 'template id'),
+                templateId,
                 accessToken,
             );
+
+            const { recordEvent } = await import('@/lib/events');
+            recordEvent(session.storeHash, 'template.deleted', { templateId });
 
             return new Response(null, { status: 204 });
         } catch (error) {

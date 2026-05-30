@@ -201,6 +201,9 @@ export async function syncPlanFromSubscription(
             currencyCode: subscription?.pricePerInterval.currencyCode ?? 'USD',
             currentPeriodEnd: subscription?.currentPeriodEnd ? new Date(subscription.currentPeriodEnd) : null,
             entitlementsJson: toSnapshotEntitlements('free'),
+            // Clear both reminder flags so a returning merchant starts each new billing period fresh.
+            lastTrialReminderSentAt: null,
+            cancelReminderSentAt: null,
             priceCents: 0,
             providerProductLevel: subscription?.productLevel || 'free',
             reconciliationStatus: 'ok',
@@ -278,6 +281,9 @@ export async function syncPlanFromWebhookPayload(
             currencyCode: existingPlan.currencyCode ?? 'USD',
             currentPeriodEnd,
             entitlementsJson: toSnapshotEntitlements('free'),
+            // Clear both reminder flags so a returning merchant starts each new billing period fresh.
+            lastTrialReminderSentAt: null,
+            cancelReminderSentAt: null,
             priceCents: 0,
             providerProductLevel: 'free',
             reconciliationStatus: 'ok',

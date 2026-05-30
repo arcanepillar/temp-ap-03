@@ -440,6 +440,8 @@ export async function updatePlanBillingState(
         currencyCode?: string | null;
         currentPeriodEnd?: Date | null;
         entitlementsJson?: Prisma.InputJsonValue | null;
+        cancelReminderSentAt?: Date | null;
+        lastTrialReminderSentAt?: Date | null;
         priceCents?: number | null;
         providerProductLevel?: string | null;
         reconciliationStatus?: string | null;
@@ -463,6 +465,9 @@ export async function updatePlanBillingState(
     if (data.entitlementsJson !== undefined) {
         update.entitlementsJson = data.entitlementsJson === null ? Prisma.JsonNull : data.entitlementsJson;
     }
+    if (data.cancelReminderSentAt !== undefined) update.cancelReminderSentAt = data.cancelReminderSentAt;
+    // Allow callers to explicitly reset this so a returning trialing merchant gets a fresh reminder.
+    if (data.lastTrialReminderSentAt !== undefined) update.lastTrialReminderSentAt = data.lastTrialReminderSentAt;
     if (data.priceCents !== undefined) update.priceCents = data.priceCents;
     if (data.providerProductLevel !== undefined) update.providerProductLevel = data.providerProductLevel;
     if (data.reconciliationStatus !== undefined) update.reconciliationStatus = data.reconciliationStatus;

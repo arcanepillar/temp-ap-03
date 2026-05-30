@@ -105,6 +105,7 @@ function makePlacement(id: number, overrides: Partial<PlacementRow> = {}): Place
         channelId: 1,
         pageTemplate: 'pages/home',
         entityId: null,
+        entitySlug: null,
         regionName: 'header',
         sortOrder: id,
         label: `Placement ${id}`,

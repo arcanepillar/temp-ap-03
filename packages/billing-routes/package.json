@@ -1,0 +1,28 @@
+{
+  "name": "@arcane/billing-routes",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "pnpm": ">=10"
+  },
+  "dependencies": {
+    "@arcane/bigcommerce-billing": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "hono": "^4",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "hono": "^4"
+  }
+}

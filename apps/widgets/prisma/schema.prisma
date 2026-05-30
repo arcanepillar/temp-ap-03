@@ -51,6 +51,7 @@ model Plan {
   currentPeriodEnd DateTime?
   cancelScheduledAt DateTime?
   lastTrialReminderSentAt DateTime?
+  cancelReminderSentAt DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -129,6 +130,7 @@ model WidgetTemplate {
   configs         WidgetConfig[]
   storeInstances  StoreWidgetTemplate[]
   channelTemplates ChannelTemplate[]
+  pageTemplateDependencies PageTemplateDependency[]
 }
 
 /// Style and configuration variants for an admin widget template.
@@ -144,7 +146,6 @@ model WidgetConfig {
 
   template         WidgetTemplate          @relation(fields: [widgetTemplateId], references: [id], onDelete: Cascade)
   placements       WidgetPlacement[]
-  pageTemplateItems PageTemplateGroupItem[]
 }
 
 /// Per-store BC UUID created when a merchant first enables an admin template.
@@ -209,12 +210,17 @@ model WidgetPlacement {
   pageTemplate             String
   /// Entity id for entity pages (product id, category id, etc.). Null for non-entity pages.
   entityId                 String?
+  /// URL slug for the entity — populated for content pages (pages/page) so the Page Builder
+  /// deep-link can use the slug (e.g. "test02") instead of the numeric entity id.
+  entitySlug               String?
   regionName               String
   sortOrder                Int                     @default(0)
   /// Merchant-assigned label for identification in the placements list.
   label                    String?
   /// Per-placement config overrides deep-merged on top of the base WidgetConfig.
   overrideJson             Json?
+  /// BC widget instance UUID returned from POST /content/widgets. Needed for cleanup on delete.
+  bcWidgetUuid             String?
   /// BC placement UUID returned after successful placement via the Widgets API.
   bcPlacementUuid          String?
 
@@ -233,33 +239,41 @@ model WidgetPlacement {
 
 // ── Page Templates ────────────────────────────────────────────────────────────
 
-/// Admin-curated page template: a named bundle of widget configs installed as a group.
-/// Pro+ merchants can one-click install these onto a new or existing BC page.
-model PageTemplateGroup {
-  id           Int                    @id @default(autoincrement())
+/// Admin-curated page snapshot template. The templateBody is the widget children array
+/// (widget nodes) that gets wrapped into a single merchant-chosen region and sent to
+/// BC PUT /v3/content/page-widgets/{pageId} at apply time.
+/// Pro+ merchants can browse and apply these to new or existing BC pages.
+model PageTemplate {
+  id           Int      @id @default(autoincrement())
   name         String
-  slug         String                 @unique
+  slug         String   @unique
   description  String?
   thumbnailUrl String?
-  /// Minimum plan tier required to install ("pro" or "plus").
-  minTier      String                 @default("pro")
-  isActive     Boolean                @default(true)
-  createdAt    DateTime               @default(now())
-  updatedAt    DateTime               @updatedAt
-  items        PageTemplateGroupItem[]
+  /// Widget children array — the node tree inserted into the merchant's chosen region.
+  templateBody Json
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  /// Widget templates this page template depends on (must be enabled before apply).
+  dependencies PageTemplateDependency[]
 }
 
-/// One widget config + target region within a page template group.
-model PageTemplateGroupItem {
-  id                  Int               @id @default(autoincrement())
-  pageTemplateGroupId Int
-  widgetConfigId      Int
-  /// Target BC region name for this item, e.g. "main".
-  regionName          String
-  sortOrder           Int               @default(0)
+/// Tracks which WidgetTemplates a PageTemplate requires, and the placeholder UUID used
+/// in templateBody for that widget template's widgets. At apply time the placeholder
+/// is replaced with the store-specific bcTemplateUuid from StoreWidgetTemplate.
+model PageTemplateDependency {
+  id               Int            @id @default(autoincrement())
+  pageTemplateId   Int
+  widgetTemplateId Int
+  /// The UUID used in templateBody to represent this widget template.
+  /// Admin sets this when authoring the template; replaced per-store at apply time.
+  placeholderUuid  String?
 
-  group  PageTemplateGroup @relation(fields: [pageTemplateGroupId], references: [id], onDelete: Cascade)
-  config WidgetConfig      @relation(fields: [widgetConfigId], references: [id], onDelete: Cascade)
+  pageTemplate  PageTemplate   @relation(fields: [pageTemplateId], references: [id], onDelete: Cascade)
+  widgetTemplate WidgetTemplate @relation(fields: [widgetTemplateId], references: [id], onDelete: Cascade)
+
+  @@unique([pageTemplateId, widgetTemplateId])
 }
 
 /// Feature usage events for rollup reporting to Platform API.

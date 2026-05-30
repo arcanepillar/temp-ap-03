@@ -49,22 +49,26 @@ export function registerWidgetsPlacementRoutes(app: Hono) {
             const body = await context.req.json() as {
                 channelId?: number;
                 entityId?: string | null;
+                entitySlug?: string | null;
                 label?: string | null;
                 merchantWidgetTemplateId?: number | null;
                 overrideJson?: object | null;
                 pageTemplate?: string;
                 regionName?: string;
                 sortOrder?: number;
+                status?: 'active' | 'inactive';
                 widgetConfigId?: number | null;
             };
             const {
                 channelId,
                 pageTemplate,
                 entityId,
+                entitySlug,
                 regionName,
                 sortOrder,
                 label,
                 overrideJson,
+                status,
                 widgetConfigId,
                 merchantWidgetTemplateId,
             } = body;
@@ -80,12 +84,14 @@ export function registerWidgetsPlacementRoutes(app: Hono) {
             const placement = await createPlacement(session.storeHash, accessToken, {
                 channelId,
                 entityId,
+                entitySlug,
                 label,
                 merchantWidgetTemplateId,
                 overrideJson,
                 pageTemplate,
                 regionName,
                 sortOrder,
+                status,
                 widgetConfigId,
             });
 

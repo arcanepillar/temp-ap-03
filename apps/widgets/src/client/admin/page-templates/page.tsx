@@ -7,6 +7,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
     Select,
     SelectContent,
@@ -14,8 +17,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -34,91 +35,99 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { useAdminPageTemplates, useAdminPageTemplateMutations, type PageTemplateGroupWithItems } from '@/hooks/use-admin-page-templates';
+import {
+    useAdminPageTemplates,
+    useAdminPageTemplateMutations,
+    type AdminPageTemplate,
+    type AdminPageTemplateDependency,
+} from '@/hooks/use-admin-page-templates';
 import { useAdminTemplates } from '@/hooks/use-admin-templates';
-import type { PageTemplateGroupItem } from '@/lib/generated/prisma/client';
 
-
-const MIN_TIER_OPTIONS = [
-    { value: 'pro',  label: 'Pro' },
-    { value: 'plus', label: 'Plus' },
-];
-
-interface GroupFormState {
+interface TemplateFormState {
     name: string;
     slug: string;
     description: string;
     thumbnailUrl: string;
-    minTier: string;
+    templateBodyStr: string;
     isActive: boolean;
 }
 
-const EMPTY_FORM: GroupFormState = {
+const EMPTY_FORM: TemplateFormState = {
     name: '',
     slug: '',
     description: '',
     thumbnailUrl: '',
-    minTier: 'pro',
+    templateBodyStr: '[]',
     isActive: true,
 };
 
 /**
- * Admin CRUD panel for page template groups.
+ * Admin CRUD panel for page templates.
  *
- * Lists all groups in a table with inline expand to view/manage items.
- * Create and edit via a dialog form. Items (widgetConfigId + regionName)
- * can be added and removed inline from the expanded row.
+ * Lists all templates in a table with inline expand to manage dependencies.
+ * Each dependency captures the widgetTemplateId and the placeholderUuid used
+ * in templateBody for that widget template — required for per-store UUID swap at apply time.
+ *
+ * Template body is the widget children array (JSON) that will be applied to the
+ * merchant's chosen region at apply time.
  */
 export default function AdminPageTemplatesPage() {
-    const { data: groups, isLoading } = useAdminPageTemplates();
-    const { data: allTemplates } = useAdminTemplates();
-    const { createGroup, updateGroup, deleteGroup, addItem, removeItem } = useAdminPageTemplateMutations();
+    const { data: templates, isLoading } = useAdminPageTemplates();
+    const { data: allWidgetTemplates } = useAdminTemplates();
+    const {
+        createTemplate,
+        updateTemplate,
+        deleteTemplate,
+        addDependency,
+        updateDependency,
+        removeDependency,
+    } = useAdminPageTemplateMutations();
 
-    // Track which group is expanded to show its items.
     const [expandedId, setExpandedId] = useState<number | null>(null);
 
-    // Pending confirmations for delete/remove dialogs.
-    const [pendingDeleteGroup, setPendingDeleteGroup] = useState<PageTemplateGroupWithItems | null>(null);
-    const [pendingRemoveItem, setPendingRemoveItem] = useState<PageTemplateGroupItem | null>(null);
+    const [pendingDelete, setPendingDelete] = useState<AdminPageTemplate | null>(null);
+    const [pendingRemoveDep, setPendingRemoveDep] = useState<AdminPageTemplateDependency | null>(null);
 
-    // Group form dialog state.
     const [dialogOpen, setDialogOpen] = useState(false);
-    const [editingGroup, setEditingGroup] = useState<PageTemplateGroupWithItems | null>(null);
-    const [form, setForm] = useState<GroupFormState>(EMPTY_FORM);
+    const [editingTemplate, setEditingTemplate] = useState<AdminPageTemplate | null>(null);
+    const [form, setForm] = useState<TemplateFormState>(EMPTY_FORM);
+    const [bodyError, setBodyError] = useState('');
     const [saving, setSaving] = useState(false);
 
-    // Item add form state (per-group inline).
-    const [addItemGroupId, setAddItemGroupId] = useState<number | null>(null);
-    const [itemConfigId, setItemConfigId] = useState('');
-    const [itemRegion, setItemRegion] = useState('');
-    const [itemSortOrder, setItemSortOrder] = useState('0');
-    const [addingItem, setAddingItem] = useState(false);
+    // Dependency add form state (inline per-template).
+    const [addDepTemplateId, setAddDepTemplateId] = useState<number | null>(null);
+    const [depWidgetTemplateId, setDepWidgetTemplateId] = useState('');
+    const [depPlaceholderUuid, setDepPlaceholderUuid] = useState('');
+    const [addingDep, setAddingDep] = useState(false);
 
-    // Flat list of all configs across all templates for the item selector.
-    // useAdminTemplates now returns WidgetTemplateWithConfigs[], so configs are always present.
-    const allConfigs = (allTemplates ?? []).flatMap((t) =>
-        t.configs.map((c) => ({
-            id: c.id,
-            label: `${t.name} — ${c.name}`,
-        })),
-    );
+    // Inline edit state for an existing dependency's placeholderUuid.
+    const [editingDepId, setEditingDepId] = useState<number | null>(null);
+    const [editingDepUuid, setEditingDepUuid] = useState('');
+    const [savingDep, setSavingDep] = useState(false);
+
+    const widgetTemplateOptions = (allWidgetTemplates ?? []).map((t) => ({
+        id: t.id,
+        name: t.name,
+    }));
 
     const openCreate = () => {
-        setEditingGroup(null);
+        setEditingTemplate(null);
         setForm(EMPTY_FORM);
+        setBodyError('');
         setDialogOpen(true);
     };
 
-    const openEdit = (group: PageTemplateGroupWithItems) => {
-        setEditingGroup(group);
+    const openEdit = (template: AdminPageTemplate) => {
+        setEditingTemplate(template);
         setForm({
-            name: group.name,
-            slug: group.slug,
-            description: group.description ?? '',
-            thumbnailUrl: group.thumbnailUrl ?? '',
-            minTier: group.minTier,
-            isActive: group.isActive,
+            name: template.name,
+            slug: template.slug,
+            description: template.description ?? '',
+            thumbnailUrl: template.thumbnailUrl ?? '',
+            templateBodyStr: JSON.stringify(template.templateBody, null, 2),
+            isActive: template.isActive,
         });
+        setBodyError('');
         setDialogOpen(true);
     };
 
@@ -127,6 +136,16 @@ export default function AdminPageTemplatesPage() {
             toast.error('Name and slug are required.');
             return;
         }
+
+        let templateBody: object;
+        try {
+            templateBody = JSON.parse(form.templateBodyStr);
+        } catch {
+            setBodyError('Invalid JSON — template body must be valid JSON.');
+            return;
+        }
+        setBodyError('');
+
         setSaving(true);
         try {
             const payload = {
@@ -134,14 +153,14 @@ export default function AdminPageTemplatesPage() {
                 slug: form.slug.trim(),
                 description: form.description.trim() || null,
                 thumbnailUrl: form.thumbnailUrl.trim() || null,
-                minTier: form.minTier,
+                templateBody,
                 isActive: form.isActive,
             };
-            if (editingGroup) {
-                await updateGroup(editingGroup.id, payload);
+            if (editingTemplate) {
+                await updateTemplate(editingTemplate.id, payload);
                 toast.success('Page template updated.');
             } else {
-                await createGroup(payload);
+                await createTemplate(payload);
                 toast.success('Page template created.');
             }
             setDialogOpen(false);
@@ -153,74 +172,94 @@ export default function AdminPageTemplatesPage() {
     };
 
     const handleDelete = async () => {
-        if (!pendingDeleteGroup) return;
+        if (!pendingDelete) return;
         try {
-            await deleteGroup(pendingDeleteGroup.id);
+            await deleteTemplate(pendingDelete.id);
             toast.success('Page template deleted.');
-            if (expandedId === pendingDeleteGroup.id) setExpandedId(null);
+            if (expandedId === pendingDelete.id) setExpandedId(null);
         } catch {
             toast.error('Failed to delete page template.');
         } finally {
-            setPendingDeleteGroup(null);
+            setPendingDelete(null);
         }
     };
 
-    const handleToggleActive = async (group: PageTemplateGroupWithItems) => {
+    const handleToggleActive = async (template: AdminPageTemplate) => {
         try {
-            await updateGroup(group.id, { isActive: !group.isActive });
+            await updateTemplate(template.id, { isActive: !template.isActive });
         } catch {
             toast.error('Failed to update page template.');
         }
     };
 
-    const openAddItem = (groupId: number) => {
-        setAddItemGroupId(groupId);
-        setItemConfigId('');
-        setItemRegion('');
-        setItemSortOrder('0');
+    const openAddDep = (templateId: number) => {
+        setAddDepTemplateId(templateId);
+        setDepWidgetTemplateId('');
+        setDepPlaceholderUuid('');
     };
 
-    const handleAddItem = async () => {
-        if (!addItemGroupId || !itemConfigId || !itemRegion.trim()) {
-            toast.error('Config and region are required.');
+    const handleAddDep = async () => {
+        if (!addDepTemplateId || !depWidgetTemplateId) {
+            toast.error('Widget template is required.');
             return;
         }
-        setAddingItem(true);
+        setAddingDep(true);
         try {
-            await addItem(addItemGroupId, {
-                widgetConfigId: Number(itemConfigId),
-                regionName: itemRegion.trim(),
-                sortOrder: Number(itemSortOrder) || 0,
+            await addDependency(addDepTemplateId, {
+                widgetTemplateId: Number(depWidgetTemplateId),
+                placeholderUuid: depPlaceholderUuid.trim() || null,
             });
-            toast.success('Item added.');
-            setAddItemGroupId(null);
+            toast.success('Dependency added.');
+            setAddDepTemplateId(null);
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : 'Failed to add item.');
+            toast.error(err instanceof Error ? err.message : 'Failed to add dependency.');
         } finally {
-            setAddingItem(false);
+            setAddingDep(false);
         }
     };
 
-    const handleRemoveItem = async () => {
-        if (!pendingRemoveItem) return;
+    const startEditDep = (dep: AdminPageTemplateDependency) => {
+        setEditingDepId(dep.id);
+        setEditingDepUuid(dep.placeholderUuid ?? '');
+    };
+
+    const handleSaveDep = async (template: AdminPageTemplate, dep: AdminPageTemplateDependency) => {
+        setSavingDep(true);
         try {
-            // groupId comes from the expanded row context — find it via item.pageTemplateGroupId.
-            await removeItem(pendingRemoveItem.pageTemplateGroupId, pendingRemoveItem.id);
-            toast.success('Item removed.');
-        } catch {
-            toast.error('Failed to remove item.');
+            await updateDependency(template.id, dep.id, editingDepUuid.trim() || null);
+            toast.success('Dependency updated.');
+            setEditingDepId(null);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to update dependency.');
         } finally {
-            setPendingRemoveItem(null);
+            setSavingDep(false);
+        }
+    };
+
+    const handleRemoveDep = async () => {
+        if (!pendingRemoveDep || !expandedId) return;
+        try {
+            await removeDependency(expandedId, pendingRemoveDep.id);
+            toast.success('Dependency removed.');
+        } catch {
+            toast.error('Failed to remove dependency.');
+        } finally {
+            setPendingRemoveDep(null);
         }
     };
 
     return (
         <div className="p-6">
             <div className="mb-6 flex items-center justify-between">
-                <h1 className="text-lg font-semibold">Page Templates</h1>
+                <div>
+                    <h1 className="text-lg font-semibold">Page Templates</h1>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                        Page snapshots (widget children arrays) applied to a merchant-chosen region.
+                    </p>
+                </div>
                 <Button size="sm" onClick={openCreate}>
                     <Plus className="size-4" />
-                    New Group
+                    New Template
                 </Button>
             </div>
 
@@ -230,42 +269,40 @@ export default function AdminPageTemplatesPage() {
                 </div>
             )}
 
-            {!isLoading && (!groups || groups.length === 0) && (
-                <p className="text-sm text-muted-foreground">No page template groups yet.</p>
+            {!isLoading && (!templates || templates.length === 0) && (
+                <p className="text-sm text-muted-foreground">No page templates yet.</p>
             )}
 
-            {!isLoading && groups && groups.length > 0 && (
+            {!isLoading && templates && templates.length > 0 && (
                 <div className="rounded-lg border border-border overflow-hidden">
                     <table className="w-full text-sm">
                         <thead className="bg-muted/50">
                             <tr>
                                 <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">Name</th>
                                 <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">Slug</th>
-                                <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">Min Tier</th>
-                                <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">Items</th>
+                                <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">Deps</th>
                                 <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">Active</th>
                                 <th className="px-4 py-2.5 text-right font-medium text-muted-foreground">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {groups.map((group) => (
+                            {templates.map((template) => (
                                 <>
                                     <tr
-                                        key={group.id}
+                                        key={template.id}
                                         className="border-t border-border hover:bg-muted/30 transition-colors"
                                     >
-                                        <td className="px-4 py-3 font-medium">{group.name}</td>
-                                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{group.slug}</td>
-                                        <td className="px-4 py-3">
-                                            <Badge variant="secondary" className="text-xs capitalize">
-                                                {group.minTier}+
-                                            </Badge>
+                                        <td className="px-4 py-3 font-medium">{template.name}</td>
+                                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{template.slug}</td>
+                                        <td className="px-4 py-3 text-muted-foreground">
+                                            {template.dependencies.length > 0
+                                                ? <Badge variant="outline" className="text-xs">{template.dependencies.length}</Badge>
+                                                : <span className="text-xs text-muted-foreground/50">—</span>}
                                         </td>
-                                        <td className="px-4 py-3 text-muted-foreground">{group.items.length}</td>
                                         <td className="px-4 py-3">
                                             <Switch
-                                                checked={group.isActive}
-                                                onCheckedChange={() => handleToggleActive(group)}
+                                                checked={template.isActive}
+                                                onCheckedChange={() => handleToggleActive(template)}
                                             />
                                         </td>
                                         <td className="px-4 py-3">
@@ -273,117 +310,141 @@ export default function AdminPageTemplatesPage() {
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
-                                                    onClick={() => setExpandedId(expandedId === group.id ? null : group.id)}
-                                                    aria-label={expandedId === group.id ? 'Collapse items' : 'Expand items'}
+                                                    onClick={() => setExpandedId(expandedId === template.id ? null : template.id)}
+                                                    aria-label={expandedId === template.id ? 'Collapse' : 'Expand dependencies'}
                                                 >
-                                                    {expandedId === group.id
+                                                    {expandedId === template.id
                                                         ? <ChevronUp className="size-4" />
                                                         : <ChevronDown className="size-4" />}
                                                 </Button>
-                                                <Button variant="ghost" size="sm" onClick={() => openEdit(group)}>
+                                                <Button variant="ghost" size="sm" onClick={() => openEdit(template)}>
                                                     <Pencil className="size-4" />
                                                 </Button>
-                                                <Button variant="ghost" size="sm" onClick={() => setPendingDeleteGroup(group)}>
+                                                <Button variant="ghost" size="sm" onClick={() => setPendingDelete(template)}>
                                                     <Trash2 className="size-4 text-destructive" />
                                                 </Button>
                                             </div>
                                         </td>
                                     </tr>
 
-                                    {/* Expanded items section */}
-                                    {expandedId === group.id && (
-                                        <tr key={`${group.id}-items`} className="border-t border-border bg-muted/20">
-                                            <td colSpan={6} className="px-6 py-4">
+                                    {/* Expanded dependencies section */}
+                                    {expandedId === template.id && (
+                                        <tr key={`${template.id}-deps`} className="border-t border-border bg-muted/20">
+                                            <td colSpan={5} className="px-6 py-4">
                                                 <div className="flex flex-col gap-3">
                                                     <div className="flex items-center justify-between">
                                                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                                                            Items
+                                                            Widget Template Dependencies
                                                         </p>
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
-                                                            onClick={() => openAddItem(group.id)}
+                                                            onClick={() => openAddDep(template.id)}
                                                         >
                                                             <Plus className="size-3.5" />
-                                                            Add Item
+                                                            Add Dependency
                                                         </Button>
                                                     </div>
 
-                                                    {group.items.length === 0 && (
-                                                        <p className="text-xs text-muted-foreground">No items yet.</p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        Each dependency must have a <strong>placeholder UUID</strong> —
+                                                        the UUID used in templateBody for that widget template.
+                                                        It will be swapped for the store-specific UUID at apply time.
+                                                    </p>
+
+                                                    {template.dependencies.length === 0 && (
+                                                        <p className="text-xs text-muted-foreground">No dependencies yet.</p>
                                                     )}
 
-                                                    {group.items.map((item) => {
-                                                        const configLabel = allConfigs.find((c) => c.id === item.widgetConfigId)?.label ?? `Config #${item.widgetConfigId}`;
-                                                        return (
-                                                            <div
-                                                                key={item.id}
-                                                                className="flex items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2"
-                                                            >
-                                                                <div className="flex flex-col gap-0.5">
-                                                                    <p className="text-xs font-medium">{configLabel}</p>
-                                                                    <p className="text-xs text-muted-foreground">
-                                                                        Region: <code className="font-mono">{item.regionName}</code>
-                                                                        {' · '}Order: {item.sortOrder}
+                                                    {template.dependencies.map((dep) => (
+                                                        <div
+                                                            key={dep.id}
+                                                            className="flex items-start justify-between gap-3 rounded-md border border-border bg-background px-3 py-2"
+                                                        >
+                                                            <div className="flex flex-col gap-1 min-w-0 flex-1">
+                                                                <p className="text-xs font-medium">{dep.widgetTemplate.name}</p>
+                                                                {editingDepId === dep.id ? (
+                                                                    <div className="flex items-center gap-2 mt-1">
+                                                                        <Input
+                                                                            className="h-7 text-xs font-mono flex-1"
+                                                                            placeholder="placeholder UUID"
+                                                                            value={editingDepUuid}
+                                                                            onChange={(e) => setEditingDepUuid(e.target.value)}
+                                                                        />
+                                                                        <Button size="sm" className="h-7 text-xs px-2" onClick={() => handleSaveDep(template, dep)} disabled={savingDep}>
+                                                                            {savingDep ? 'Saving…' : 'Save'}
+                                                                        </Button>
+                                                                        <Button size="sm" variant="ghost" className="h-7 text-xs px-2" onClick={() => setEditingDepId(null)} disabled={savingDep}>
+                                                                            Cancel
+                                                                        </Button>
+                                                                    </div>
+                                                                ) : (
+                                                                    <p className="text-xs text-muted-foreground font-mono">
+                                                                        {dep.placeholderUuid
+                                                                            ? dep.placeholderUuid
+                                                                            : <span className="italic text-amber-600 dark:text-amber-400">no placeholder UUID set</span>}
                                                                     </p>
-                                                                </div>
+                                                                )}
+                                                            </div>
+                                                            <div className="flex items-center gap-1 shrink-0">
+                                                                {editingDepId !== dep.id && (
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        onClick={() => startEditDep(dep)}
+                                                                        title="Edit placeholder UUID"
+                                                                    >
+                                                                        <Pencil className="size-3.5" />
+                                                                    </Button>
+                                                                )}
                                                                 <Button
                                                                     variant="ghost"
                                                                     size="sm"
-                                                                    onClick={() => setPendingRemoveItem(item)}
+                                                                    onClick={() => setPendingRemoveDep(dep)}
+                                                                    title="Remove dependency"
                                                                 >
                                                                     <X className="size-3.5 text-destructive" />
                                                                 </Button>
                                                             </div>
-                                                        );
-                                                    })}
+                                                        </div>
+                                                    ))}
 
-                                                    {/* Add item inline form */}
-                                                    {addItemGroupId === group.id && (
+                                                    {/* Add dependency inline form */}
+                                                    {addDepTemplateId === template.id && (
                                                         <div className="flex flex-col gap-3 rounded-md border border-dashed border-border p-3">
-                                                            <p className="text-xs font-medium">New Item</p>
-                                                            <div className="grid grid-cols-3 gap-3">
-                                                                <div className="col-span-3 flex flex-col gap-1">
-                                                                    <Label className="text-xs">Widget Config</Label>
-                                                                    <Select value={itemConfigId} onValueChange={setItemConfigId}>
-                                                                        <SelectTrigger className="h-8 text-xs">
-                                                                            <SelectValue placeholder="Select a config" />
-                                                                        </SelectTrigger>
-                                                                        <SelectContent>
-                                                                            {allConfigs.map((c) => (
-                                                                                <SelectItem key={c.id} value={String(c.id)} className="text-xs">
-                                                                                    {c.label}
-                                                                                </SelectItem>
-                                                                            ))}
-                                                                        </SelectContent>
-                                                                    </Select>
-                                                                </div>
-                                                                <div className="col-span-2 flex flex-col gap-1">
-                                                                    <Label className="text-xs">Region name</Label>
-                                                                    <Input
-                                                                        className="h-8 text-xs"
-                                                                        placeholder="e.g. home_below_menu"
-                                                                        value={itemRegion}
-                                                                        onChange={(e) => setItemRegion(e.target.value)}
-                                                                    />
-                                                                </div>
-                                                                <div className="flex flex-col gap-1">
-                                                                    <Label className="text-xs">Sort order</Label>
-                                                                    <Input
-                                                                        className="h-8 text-xs"
-                                                                        type="number"
-                                                                        min={0}
-                                                                        value={itemSortOrder}
-                                                                        onChange={(e) => setItemSortOrder(e.target.value)}
-                                                                    />
-                                                                </div>
+                                                            <p className="text-xs font-medium">New Dependency</p>
+                                                            <div className="flex flex-col gap-1.5">
+                                                                <Label className="text-xs">Widget Template</Label>
+                                                                <Select value={depWidgetTemplateId} onValueChange={setDepWidgetTemplateId}>
+                                                                    <SelectTrigger className="h-8 text-xs">
+                                                                        <SelectValue placeholder="Select a widget template" />
+                                                                    </SelectTrigger>
+                                                                    <SelectContent>
+                                                                        {widgetTemplateOptions.map((t) => (
+                                                                            <SelectItem key={t.id} value={String(t.id)} className="text-xs">
+                                                                                {t.name}
+                                                                            </SelectItem>
+                                                                        ))}
+                                                                    </SelectContent>
+                                                                </Select>
+                                                            </div>
+                                                            <div className="flex flex-col gap-1.5">
+                                                                <Label className="text-xs">
+                                                                    Placeholder UUID <span className="text-muted-foreground">(optional — set now or edit later)</span>
+                                                                </Label>
+                                                                <Input
+                                                                    className="h-8 text-xs font-mono"
+                                                                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                                                                    value={depPlaceholderUuid}
+                                                                    onChange={(e) => setDepPlaceholderUuid(e.target.value)}
+                                                                />
                                                             </div>
                                                             <div className="flex justify-end gap-2">
-                                                                <Button size="sm" variant="outline" onClick={() => setAddItemGroupId(null)} disabled={addingItem}>
+                                                                <Button size="sm" variant="outline" onClick={() => setAddDepTemplateId(null)} disabled={addingDep}>
                                                                     Cancel
                                                                 </Button>
-                                                                <Button size="sm" onClick={handleAddItem} disabled={addingItem}>
-                                                                    {addingItem ? 'Adding…' : 'Add'}
+                                                                <Button size="sm" onClick={handleAddDep} disabled={addingDep}>
+                                                                    {addingDep ? 'Adding…' : 'Add'}
                                                                 </Button>
                                                             </div>
                                                         </div>
@@ -401,13 +462,13 @@ export default function AdminPageTemplatesPage() {
 
             {/* Create / Edit dialog */}
             <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) setDialogOpen(false); }}>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>{editingGroup ? 'Edit Page Template' : 'New Page Template'}</DialogTitle>
+                        <DialogTitle>{editingTemplate ? 'Edit Page Template' : 'New Page Template'}</DialogTitle>
                         <DialogDescription>
-                            {editingGroup
-                                ? 'Update the metadata for this page template group.'
-                                : 'Create a new admin-curated page template group.'}
+                            {editingTemplate
+                                ? 'Update the metadata or template body. Dependencies are managed in the table.'
+                                : 'Create a new admin-curated page snapshot template.'}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -418,7 +479,7 @@ export default function AdminPageTemplatesPage() {
                                 id="pt-name"
                                 value={form.name}
                                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                                placeholder="e.g. Homepage Bundle"
+                                placeholder="e.g. Homepage Hero"
                             />
                         </div>
 
@@ -428,7 +489,7 @@ export default function AdminPageTemplatesPage() {
                                 id="pt-slug"
                                 value={form.slug}
                                 onChange={(e) => setForm({ ...form, slug: e.target.value })}
-                                placeholder="e.g. homepage-bundle"
+                                placeholder="e.g. homepage-hero"
                                 className="font-mono"
                             />
                         </div>
@@ -458,19 +519,23 @@ export default function AdminPageTemplatesPage() {
                         </div>
 
                         <div className="flex flex-col gap-1.5">
-                            <Label>Min tier</Label>
-                            <Select value={form.minTier} onValueChange={(v) => setForm({ ...form, minTier: v })}>
-                                <SelectTrigger>
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {MIN_TIER_OPTIONS.map((o) => (
-                                        <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <Label htmlFor="pt-body">
+                                Template Body <span className="text-muted-foreground text-xs">(widget children array JSON)</span>
+                            </Label>
+                            <Textarea
+                                id="pt-body"
+                                value={form.templateBodyStr}
+                                onChange={(e) => { setForm({ ...form, templateBodyStr: e.target.value }); setBodyError(''); }}
+                                rows={10}
+                                className="font-mono text-xs"
+                                placeholder='[{"type": "widget", ...}]'
+                            />
+                            {bodyError && (
+                                <p className="text-xs text-destructive">{bodyError}</p>
+                            )}
                             <p className="text-xs text-muted-foreground">
-                                Informational — the install gate always uses the pageTemplates entitlement (Pro+).
+                                Paste the widget children array from a BC Page Widgets API export.
+                                Use placeholder UUIDs for widget templates — set the mapping in Dependencies.
                             </p>
                         </div>
 
@@ -491,19 +556,19 @@ export default function AdminPageTemplatesPage() {
                             Cancel
                         </Button>
                         <Button onClick={handleSave} disabled={saving}>
-                            {saving ? 'Saving…' : editingGroup ? 'Save changes' : 'Create'}
+                            {saving ? 'Saving…' : editingTemplate ? 'Save changes' : 'Create'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            {/* Delete group confirmation */}
-            <AlertDialog open={!!pendingDeleteGroup} onOpenChange={(open) => { if (!open) setPendingDeleteGroup(null); }}>
+            {/* Delete template confirmation */}
+            <AlertDialog open={!!pendingDelete} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Delete page template?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            &ldquo;{pendingDeleteGroup?.name}&rdquo; will be permanently deleted. This cannot be undone.
+                            &ldquo;{pendingDelete?.name}&rdquo; and all its dependencies will be permanently deleted.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -513,18 +578,18 @@ export default function AdminPageTemplatesPage() {
                 </AlertDialogContent>
             </AlertDialog>
 
-            {/* Remove item confirmation */}
-            <AlertDialog open={!!pendingRemoveItem} onOpenChange={(open) => { if (!open) setPendingRemoveItem(null); }}>
+            {/* Remove dependency confirmation */}
+            <AlertDialog open={!!pendingRemoveDep} onOpenChange={(open) => { if (!open) setPendingRemoveDep(null); }}>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Remove item?</AlertDialogTitle>
+                        <AlertDialogTitle>Remove dependency?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This item will be removed from the page template group.
+                            The widget template dependency &ldquo;{pendingRemoveDep?.widgetTemplate.name}&rdquo; will be removed.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleRemoveItem}>Remove</AlertDialogAction>
+                        <AlertDialogAction onClick={handleRemoveDep}>Remove</AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>

@@ -1,0 +1,464 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@source "../../../../packages/ui/src";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Canvas editor accent — single variable to swap the interaction color later */
+  --color-editor-accent: var(--editor-accent);
+  --color-editor-accent-hover: var(--editor-accent-hover);
+  --color-editor-accent-subtle: var(--editor-accent-subtle);
+  --color-editor-accent-text: var(--editor-accent-text);
+
+  /*
+   * Canvas editor shell semantic Tailwind tokens.
+   * These expose --editor-* as Tailwind utility classes so components can use
+   * bg-surface, text-muted, border-edge etc. and automatically respond to the
+   * dark/light theme without any component-level changes.
+   *
+   * Usage: bg-surface, bg-surface-raised, bg-surface-hover, bg-surface-active,
+   *        text-primary (editor text), text-secondary, text-muted, text-faint,
+   *        border-edge (standard), border-strong
+   */
+  --color-surface: var(--editor-surface);
+  --color-surface-raised: var(--editor-surface-raised);
+  --color-surface-hover: var(--editor-surface-hover);
+  --color-surface-active: var(--editor-surface-active);
+  --color-edge: var(--editor-border);
+  --color-edge-strong: var(--editor-border-strong);
+  --color-shell: var(--editor-bg);
+  --color-rail: var(--editor-rail);
+  /* text tokens — avoid conflict with Tailwind's built-in 'primary' */
+  --color-em: var(--editor-text);
+  --color-sub: var(--editor-text-secondary);
+  --color-muted-em: var(--editor-text-muted);
+  --color-faint: var(--editor-text-faint);
+  /* accent */
+  --color-accent-em: var(--editor-accent);
+  --color-accent-hover-em: var(--editor-accent-hover);
+  --color-accent-subtle-em: var(--editor-accent-subtle);
+}
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+
+  /*
+   * Canvas editor accent color — indigo by default.
+   * To retheme the editor, change only these four variables.
+   */
+  --editor-accent: #6366f1;
+  --editor-accent-hover: #4f46e5;
+  --editor-accent-subtle: rgb(99 102 241 / 0.12);
+  --editor-accent-text: #6366f1;
+
+  /*
+   * Canvas editor shell palette — light mode semantic tokens.
+   * Components use these instead of hardcoded zinc-* values so the
+   * theme can be adjusted here without touching component files.
+   */
+  --editor-bg: #f8fafc;           /* outermost canvas background */
+  --editor-surface: #ffffff;      /* panel surfaces (sidebar, drawer) */
+  --editor-surface-raised: #f3f4f6; /* slightly elevated surfaces (headers, inputs) */
+  --editor-surface-hover: #e5e7eb; /* hover state for interactive items */
+  --editor-surface-active: #e0e7ff; /* active/selected state */
+  --editor-border: #e5e7eb;       /* standard borders */
+  --editor-border-strong: #d1d5db; /* stronger borders (inputs, dividers) */
+  --editor-text: #111827;         /* primary text */
+  --editor-text-secondary: #374151; /* secondary labels */
+  --editor-text-muted: #6b7280;   /* muted/placeholder text */
+  --editor-text-faint: #9ca3af;   /* very faint labels */
+  --editor-rail: #f1f5f9;         /* narrow left icon rail */
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  /*
+   * Canvas editor shell — dark mode palette.
+   * All --editor-* tokens flip to dark values when .dark is on <html>.
+   * Component files use semantic classes (bg-surface, text-em, border-edge)
+   * and never need to change — only these variables need updating.
+   */
+  --editor-bg: #0f172a;
+  --editor-surface: #1e293b;
+  --editor-surface-raised: #263548;
+  --editor-surface-hover: #334155;
+  --editor-surface-active: #1e3a5f;
+  --editor-border: #334155;
+  --editor-border-strong: #475569;
+  --editor-text: #f1f5f9;
+  --editor-text-secondary: #cbd5e1;
+  --editor-text-muted: #94a3b8;
+  --editor-text-faint: #64748b;
+  --editor-rail: #1a2942;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* ── GrapesJS canvas area ─────────────────────────────────────────────────── */
+/* Neutral gray background gives contrast between the canvas and the editor UI */
+.gjs-editor-cont,
+.gjs-cv-canvas {
+  background: #e8e8e8;
+}
+
+.gjs-cv-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  top: 0 !important;
+}
+
+.gjs-cv-canvas__frames {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  box-sizing: border-box;
+  padding: 36px 48px 64px;
+}
+
+.gjs-frame-wrapper {
+  margin-inline: auto !important;
+  box-shadow: 0 16px 40px rgb(15 23 42 / 10%);
+}
+
+.gjs-frame-wrapper iframe {
+  border: none;
+}
+
+/* ── Canvas style panel (GrapesJS style manager) ─────────────────────────── */
+#canvas-style-panel {
+  color: var(--editor-text);
+  font-family: inherit;
+}
+
+#canvas-style-panel .gjs-sm-sector {
+  border-bottom: 1px solid var(--editor-border);
+  background: transparent;
+}
+
+#canvas-style-panel .gjs-sm-sector-title {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--editor-surface-raised);
+  color: var(--editor-text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#canvas-style-panel .gjs-sm-sector-caret {
+  color: var(--editor-text-faint);
+}
+
+#canvas-style-panel .gjs-sm-properties {
+  padding: 8px 10px 12px;
+  background: var(--editor-surface);
+}
+
+#canvas-style-panel .gjs-sm-property {
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  color: var(--editor-text);
+}
+
+#canvas-style-panel .gjs-sm-property__label,
+#canvas-style-panel .gjs-sm-label {
+  margin-bottom: 4px;
+  color: var(--editor-text-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+#canvas-style-panel .gjs-field {
+  min-height: 30px;
+  border: 1px solid var(--editor-border-strong);
+  border-radius: 6px;
+  background: var(--editor-surface);
+  color: var(--editor-text);
+  box-shadow: none;
+}
+
+#canvas-style-panel .gjs-field:hover {
+  border-color: #a5b4fc;
+}
+
+#canvas-style-panel .gjs-field:focus-within {
+  border-color: var(--editor-accent);
+  box-shadow: 0 0 0 1px var(--editor-accent-subtle);
+}
+
+#canvas-style-panel .gjs-field input,
+#canvas-style-panel .gjs-field select,
+#canvas-style-panel .gjs-field textarea {
+  color: var(--editor-text);
+  background: transparent;
+  font-size: 12px;
+}
+
+#canvas-style-panel .gjs-field .gjs-input-unit {
+  color: var(--editor-text-faint);
+}
+
+#canvas-style-panel .gjs-sm-composite,
+#canvas-style-panel .gjs-sm-stack {
+  padding: 8px;
+  border: 1px solid var(--editor-border);
+  border-radius: 8px;
+  background: var(--editor-surface-raised);
+}
+
+#canvas-style-panel .gjs-sm-clear,
+#canvas-style-panel .gjs-sm-layer,
+#canvas-style-panel .gjs-sm-btn {
+  border-radius: 6px;
+}
+
+#canvas-style-panel .gjs-sm-layer {
+  border: 1px solid var(--editor-border);
+  background: var(--editor-surface);
+}
+
+#canvas-style-panel .gjs-clm-tags,
+#canvas-style-panel .gjs-sm-header {
+  border-color: var(--editor-border);
+  background: var(--editor-surface-raised);
+}
+
+/* ── Canvas layer panel (GrapesJS layer manager) ─────────────────────────── */
+#canvas-layer-panel {
+  color: var(--editor-text);
+  font-family: inherit;
+}
+
+#canvas-layer-panel .gjs-layer {
+  border-color: var(--editor-border);
+  background: var(--editor-surface);
+  color: var(--editor-text);
+  font-size: 12px;
+}
+
+#canvas-layer-panel .gjs-layer:hover {
+  background: var(--editor-surface-raised);
+}
+
+#canvas-layer-panel .gjs-layer.gjs-selected {
+  background: var(--editor-surface-active);
+  color: var(--editor-accent-text);
+}
+
+#canvas-layer-panel .gjs-layer-name {
+  color: var(--editor-text-secondary);
+}
+
+#canvas-layer-panel .gjs-layer-count {
+  color: var(--editor-text-faint);
+}
+
+#canvas-layer-panel .gjs-layer-caret {
+  color: var(--editor-text-faint);
+}
+
+/* Compact layer items — less vertical padding than GrapesJS default */
+#canvas-layer-panel .gjs-layer {
+  padding: 3px 4px;
+  min-height: 28px;
+}
+
+/* Indent guide lines for nested layers */
+#canvas-layer-panel .gjs-layers {
+  font-size: 11px;
+}
+
+/* Layer icon — show a small tag icon based on component type via CSS content */
+#canvas-layer-panel .gjs-layer-title {
+  font-size: 11px;
+  gap: 4px;
+}
+
+/* Drag handle in layers */
+#canvas-layer-panel .gjs-layer-move {
+  color: var(--editor-text-faint);
+  opacity: 0.5;
+}
+
+#canvas-layer-panel .gjs-layer:hover .gjs-layer-move {
+  opacity: 1;
+}
+
+/* Eye icon for visibility toggle in layer panel */
+#canvas-layer-panel .gjs-layer-vis {
+  color: var(--editor-text-faint);
+}
+
+#canvas-layer-panel .gjs-layer-vis:hover {
+  color: var(--editor-text);
+}
+
+/* GrapesJS component selection highlight in canvas */
+.gjs-selected {
+  outline: 2px solid var(--editor-accent) !important;
+  outline-offset: 1px;
+}
+
+/* GrapesJS component hover highlight in canvas */
+.gjs-hovered {
+  outline: 1px solid var(--editor-accent) !important;
+  outline-offset: 1px;
+  opacity: 0.85;
+}
+
+/* GrapesJS toolbar (component action buttons floating over canvas) */
+.gjs-toolbar {
+  background: var(--editor-surface);
+  border: 1px solid var(--editor-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.1);
+}
+
+.gjs-toolbar-item {
+  color: var(--editor-text-secondary);
+  border-right: 1px solid var(--editor-border);
+}
+
+.gjs-toolbar-item:hover {
+  background: var(--editor-surface-raised);
+  color: var(--editor-text);
+}
+
+.gjs-toolbar-item:last-child {
+  border-right: none;
+}
+
+/* GrapesJS resizer handles */
+.gjs-resizer-h {
+  background: var(--editor-accent);
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
+
+/* GrapesJS placeholder line shown during drag-and-drop */
+.gjs-placeholder {
+  border: 2px dashed var(--editor-accent);
+  border-radius: 4px;
+  background: var(--editor-accent-subtle);
+}

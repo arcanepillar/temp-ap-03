@@ -3,6 +3,7 @@ import { AppShellProvider, useAppShell } from '@/context/app-shell';
 import SessionProvider, { useSession } from '@/context/session';
 import { Toaster } from '@/components/ui/sonner';
 import Link, { navigate, RouteParamsProvider, usePathname } from '@/lib/navigation';
+import { cn } from '@/lib/utils';
 import FeaturesLayout from '@/src/client/features/layout';
 import { FeatureHome } from '@/src/client/components/feature-home/feature-home';
 
@@ -112,6 +113,7 @@ function AdminAccessDenied() {
 function AdminLayout({ children }: { children: React.ReactNode }) {
     const { plan } = useAppShell();
     const { withContext } = useSession();
+    const pathname = normalizePath(usePathname());
 
     if (!plan) {
         return (
@@ -125,6 +127,11 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
         return <AdminAccessDenied />;
     }
 
+    const adminNavItems = [
+        { href: '/admin/widget-templates', label: 'Widget Templates' },
+        { href: '/admin/page-templates', label: 'Page Templates' },
+    ];
+
     return (
         <div className="flex h-dvh flex-col overflow-hidden bg-background">
             <header className="flex shrink-0 items-center justify-between border-b border-border px-6 py-3">
@@ -136,18 +143,23 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
                         Admin
                     </Link>
                     <nav className="flex items-center gap-1">
-                        <Link
-                            href={withContext('/admin/widget-templates')}
-                            className="rounded px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        >
-                            Widget Templates
-                        </Link>
-                        <Link
-                            href={withContext('/admin/page-templates')}
-                            className="rounded px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        >
-                            Page Templates
-                        </Link>
+                        {adminNavItems.map((item) => {
+                            const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
+                            return (
+                                <Link
+                                    key={item.href}
+                                    href={withContext(item.href)}
+                                    className={cn(
+                                        'rounded px-3 py-1.5 text-xs font-medium transition-colors',
+                                        isActive
+                                            ? 'bg-accent text-foreground'
+                                            : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                                    )}
+                                >
+                                    {item.label}
+                                </Link>
+                            );
+                        })}
                     </nav>
                 </div>
                 <Link
@@ -229,6 +241,9 @@ function FeatureRouteContent() {
         route = <NewPlacementPage />;
     } else if (pathname === '/widgets') {
         route = <WidgetsPage />;
+    } else if (pathname === '/templates') {
+        // /templates is the nav label path — redirect to the canonical /widgets route.
+        return <Navigate to="/widgets" />;
     } else if (pathname === '/page-templates') {
         route = <PageTemplatesPage />;
     } else {

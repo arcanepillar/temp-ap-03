@@ -11,6 +11,8 @@ export type PlacementRow = {
     channelId: number;
     pageTemplate: string;
     entityId: string | null;
+    /** URL slug for the entity — populated for content pages, used for Page Builder deep-link. */
+    entitySlug: string | null;
     regionName: string;
     sortOrder: number;
     label: string | null;
@@ -47,12 +49,14 @@ export function usePlacementMutations() {
         channelId: number;
         pageTemplate: string;
         entityId?: string | null;
+        entitySlug?: string | null;
         regionName: string;
         sortOrder?: number;
         label?: string | null;
         overrideJson?: object | null;
         widgetConfigId?: number | null;
         merchantWidgetTemplateId?: number | null;
+        status?: 'active' | 'inactive';
     }) => {
         const res = await fetch('/api/placements', {
             method: 'POST',

@@ -400,11 +400,11 @@ export function BillingPage() {
                             />
                         </div>
 
-                        {/* Cancel subscription */}
+                        {/* Cancel subscription — intentionally low-prominence; destructive confirm dialog handles the warning */}
                         {isPaid && (
                             <Button
-                                variant="destructive"
-                                className="w-full"
+                                variant="ghost"
+                                className="w-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                                 onClick={() => handleSelectPlan('free', [])}
                                 disabled={
                                     pendingAction !== null ||

@@ -51,6 +51,7 @@ model Plan {
   currentPeriodEnd DateTime?
   cancelScheduledAt DateTime?
   lastTrialReminderSentAt DateTime?
+  cancelReminderSentAt DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -118,6 +119,7 @@ model MerchantWidgetTemplate {
 
   @@unique([storeHash, bcTemplateUuid])
   @@index([storeHash])
+  @@index([storeHash, archivedAt])
 }
 
 /// Plan-retained snapshots captured on publish so paid tiers can show history and roll back.

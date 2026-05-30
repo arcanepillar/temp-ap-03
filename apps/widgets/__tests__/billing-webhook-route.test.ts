@@ -8,9 +8,57 @@ const { getBCVerifyMock, syncPlanFromWebhookPayloadMock } = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth', () => ({
     getBCVerify: getBCVerifyMock,
+    encodePayload: vi.fn(),
+    getAppOrigin: vi.fn(),
+    getBCAuth: vi.fn(),
+    getSessionFromRequest: vi.fn(),
+    logoutUser: vi.fn(),
+    removeDataStore: vi.fn(),
+    removeUserData: vi.fn(),
+    setSession: vi.fn(),
+}));
+
+vi.mock('@/lib/db', () => ({
+    abandonBillingChange: vi.fn(),
+    completeBillingChange: vi.fn(),
+    createBillingChange: vi.fn(),
+    failBillingChange: vi.fn(),
+    getBillingChangeByNonce: vi.fn(),
+    getOrCreatePlan: vi.fn(),
+    getPendingBillingChangeForStore: vi.fn().mockResolvedValue(null),
+    getStoreBillingIdentity: vi.fn(),
+    lockFreeChannel: vi.fn(),
+    markBillingChangeCheckout: vi.fn(),
+    updatePlanBillingState: vi.fn(),
+}));
+
+vi.mock('@/lib/events', () => ({ recordEvent: vi.fn() }));
+
+vi.mock('@/lib/platform', () => ({
+    syncPlatformInstall: vi.fn(),
+    syncPlatformUninstall: vi.fn(),
+}));
+
+vi.mock('@/lib/security', () => ({
+    clearSessionCookie: vi.fn(),
+    hasTrustedAppOrigin: vi.fn(),
+    setSessionCookie: vi.fn(),
+}));
+
+vi.mock('@arcane/embed/core', async () => ({
+    ...await vi.importActual('@arcane/embed/core'),
+    createClearSessionCookieHeader: vi.fn(),
+    createSessionCookieHeader: vi.fn(),
+    hasTrustedAppOrigin: vi.fn(),
+}));
+
+vi.mock('@/lib/services/billing/store-info', () => ({
+    ensureMerchantAccountUuid: vi.fn(),
 }));
 
 vi.mock('@/lib/services/billing/reconcile', () => ({
+    selectActiveSubscription: vi.fn(),
+    syncPlanFromSubscription: vi.fn(),
     syncPlanFromWebhookPayload: syncPlanFromWebhookPayloadMock,
 }));
 

@@ -15,6 +15,7 @@ interface Props {
     placement: PlacementRow;
     channels?: Channel[];
     storeHash?: string;
+    channelId?: number;
     onUpdate: (id: number, data: { label?: string | null; sortOrder?: number; overrideJson?: object | null }) => Promise<unknown>;
     onDelete: (id: number) => Promise<void>;
     onCopy: (id: number, targetChannelId: number) => Promise<unknown>;

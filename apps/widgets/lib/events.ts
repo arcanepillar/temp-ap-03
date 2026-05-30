@@ -9,6 +9,7 @@ export const APP_EVENT_TYPES = [
   'template.enabled',
   'template.disabled',
   'placement.saved',
+  'page.installed',
   'billing.checkout',
 ] as const
 
@@ -28,6 +29,12 @@ const metaSchemas = {
   'placement.saved': z.object({
     channelId: z.number(),
     pageTemplate: z.string().optional(),
+  }),
+  'page.installed': z.object({
+    groupId: z.number(),
+    channelId: z.number(),
+    pageId: z.number(),
+    placementCount: z.number(),
   }),
   'billing.checkout': z.object({
     tier: z.string(),

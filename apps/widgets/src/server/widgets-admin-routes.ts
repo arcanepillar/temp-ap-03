@@ -225,18 +225,20 @@ export function registerWidgetsAdminRoutes(app: Hono) {
         }
     });
 
-    // ── Page template group admin CRUD ────────────────────────────────────────
+    // ── Page template admin CRUD ──────────────────────────────────────────────
 
+    /** GET /api/admin/page-templates — all templates with dependencies (admin only) */
     app.get('/api/admin/page-templates', async (context) => {
         try {
             await getAdminSession(context.req.raw);
-            const { listPageTemplateGroups } = await import('@/lib/services/admin-page-templates');
-            return jsonResponse(await listPageTemplateGroups());
+            const { listPageTemplates } = await import('@/lib/services/admin-page-templates');
+            return jsonResponse(await listPageTemplates());
         } catch (error) {
             return errorResponse(context, error);
         }
     });
 
+    /** POST /api/admin/page-templates — create a new page template */
     app.post('/api/admin/page-templates', async (context) => {
         try {
             await getAdminSession(context.req.raw);
@@ -247,13 +249,16 @@ export function registerWidgetsAdminRoutes(app: Hono) {
             if (!body.slug || typeof body.slug !== 'string') {
                 return jsonResponse({ error: 'slug is required' }, 400);
             }
-            const { createPageTemplateGroup } = await import('@/lib/services/admin-page-templates');
-            return jsonResponse(await createPageTemplateGroup({
+            if (!body.templateBody || typeof body.templateBody !== 'object') {
+                return jsonResponse({ error: 'templateBody is required and must be an object or array' }, 400);
+            }
+            const { createPageTemplate } = await import('@/lib/services/admin-page-templates');
+            return jsonResponse(await createPageTemplate({
                 name: body.name,
                 slug: body.slug,
                 description: (body.description ?? null) as string | null,
                 thumbnailUrl: (body.thumbnailUrl ?? null) as string | null,
-                minTier: (body.minTier ?? 'pro') as string,
+                templateBody: body.templateBody as object,
                 isActive: (body.isActive ?? true) as boolean,
             }), 201);
         } catch (error) {
@@ -261,16 +266,18 @@ export function registerWidgetsAdminRoutes(app: Hono) {
         }
     });
 
+    /** GET /api/admin/page-templates/:id — single template with dependencies */
     app.get('/api/admin/page-templates/:id', async (context) => {
         try {
             await getAdminSession(context.req.raw);
-            const { getPageTemplateGroup } = await import('@/lib/services/admin-page-templates');
-            return jsonResponse(await getPageTemplateGroup(Number(context.req.param('id'))));
+            const { getPageTemplate } = await import('@/lib/services/admin-page-templates');
+            return jsonResponse(await getPageTemplate(Number(context.req.param('id'))));
         } catch (error) {
             return errorResponse(context, error);
         }
     });
 
+    /** PATCH /api/admin/page-templates/:id — update metadata (not dependencies) */
     app.patch('/api/admin/page-templates/:id', async (context) => {
         try {
             await getAdminSession(context.req.raw);
@@ -281,53 +288,78 @@ export function registerWidgetsAdminRoutes(app: Hono) {
             if (hasOwn(body, 'slug')) data.slug = body.slug as string;
             if (hasOwn(body, 'description')) data.description = (body.description ?? null) as string | null;
             if (hasOwn(body, 'thumbnailUrl')) data.thumbnailUrl = (body.thumbnailUrl ?? null) as string | null;
-            if (hasOwn(body, 'minTier')) data.minTier = body.minTier as string;
+            if (hasOwn(body, 'templateBody')) data.templateBody = body.templateBody as object;
             if (hasOwn(body, 'isActive')) data.isActive = body.isActive as boolean;
-            const { updatePageTemplateGroup } = await import('@/lib/services/admin-page-templates');
-            return jsonResponse(await updatePageTemplateGroup(id, data));
+            const { updatePageTemplate } = await import('@/lib/services/admin-page-templates');
+            return jsonResponse(await updatePageTemplate(id, data));
         } catch (error) {
             return errorResponse(context, error);
         }
     });
 
+    /** DELETE /api/admin/page-templates/:id — remove template and its dependencies */
     app.delete('/api/admin/page-templates/:id', async (context) => {
         try {
             await getAdminSession(context.req.raw);
-            const { deletePageTemplateGroup } = await import('@/lib/services/admin-page-templates');
-            await deletePageTemplateGroup(Number(context.req.param('id')));
+            const { deletePageTemplate } = await import('@/lib/services/admin-page-templates');
+            await deletePageTemplate(Number(context.req.param('id')));
             return new Response(null, { status: 204 });
         } catch (error) {
             return errorResponse(context, error);
         }
     });
 
-    app.post('/api/admin/page-templates/:id/items', async (context) => {
+    /**
+     * POST /api/admin/page-templates/:id/dependencies
+     * Adds a widget template dependency to a page template.
+     *
+     * Body: { widgetTemplateId: number, placeholderUuid?: string }
+     */
+    app.post('/api/admin/page-templates/:id/dependencies', async (context) => {
         try {
             await getAdminSession(context.req.raw);
-            const pageTemplateGroupId = Number(context.req.param('id'));
+            const pageTemplateId = Number(context.req.param('id'));
             const body = await context.req.json() as Record<string, unknown>;
-            if (!body.widgetConfigId || typeof body.widgetConfigId !== 'number') {
-                return jsonResponse({ error: 'widgetConfigId is required' }, 400);
+            if (typeof body.widgetTemplateId !== 'number') {
+                return jsonResponse({ error: 'widgetTemplateId is required' }, 400);
             }
-            if (!body.regionName || typeof body.regionName !== 'string') {
-                return jsonResponse({ error: 'regionName is required' }, 400);
-            }
-            const { addPageTemplateGroupItem } = await import('@/lib/services/admin-page-templates');
-            return jsonResponse(await addPageTemplateGroupItem(pageTemplateGroupId, {
-                widgetConfigId: body.widgetConfigId,
-                regionName: body.regionName,
-                sortOrder: typeof body.sortOrder === 'number' ? body.sortOrder : 0,
+            const { addDependency } = await import('@/lib/services/admin-page-templates');
+            return jsonResponse(await addDependency(pageTemplateId, {
+                widgetTemplateId: body.widgetTemplateId,
+                placeholderUuid: typeof body.placeholderUuid === 'string' ? body.placeholderUuid : null,
             }), 201);
         } catch (error) {
             return errorResponse(context, error);
         }
     });
 
-    app.delete('/api/admin/page-templates/:id/items/:itemId', async (context) => {
+    /**
+     * PATCH /api/admin/page-templates/:id/dependencies/:depId
+     * Updates the placeholderUuid on an existing dependency.
+     *
+     * Body: { placeholderUuid: string | null }
+     */
+    app.patch('/api/admin/page-templates/:id/dependencies/:depId', async (context) => {
         try {
             await getAdminSession(context.req.raw);
-            const { removePageTemplateGroupItem } = await import('@/lib/services/admin-page-templates');
-            await removePageTemplateGroupItem(Number(context.req.param('itemId')));
+            const depId = Number(context.req.param('depId'));
+            const body = await context.req.json() as Record<string, unknown>;
+            const { updateDependency } = await import('@/lib/services/admin-page-templates');
+            return jsonResponse(await updateDependency(
+                depId,
+                typeof body.placeholderUuid === 'string' ? body.placeholderUuid : null,
+            ));
+        } catch (error) {
+            return errorResponse(context, error);
+        }
+    });
+
+    /** DELETE /api/admin/page-templates/:id/dependencies/:depId — remove a single dependency */
+    app.delete('/api/admin/page-templates/:id/dependencies/:depId', async (context) => {
+        try {
+            await getAdminSession(context.req.raw);
+            const { removeDependency } = await import('@/lib/services/admin-page-templates');
+            await removeDependency(Number(context.req.param('depId')));
             return new Response(null, { status: 204 });
         } catch (error) {
             return errorResponse(context, error);

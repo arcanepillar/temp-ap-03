@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { LayoutTemplate, Puzzle, ShieldCheck, CheckCircle2, Circle, ArrowRight } from 'lucide-react';
+import { LayoutTemplate, Puzzle, ShieldCheck, CheckCircle2, Circle, ArrowRight, BookTemplate } from 'lucide-react';
 import { useAppShell } from '@/context/app-shell';
 import { useSession } from '@/context/session';
 import { useRouter } from '@/lib/navigation';
@@ -46,6 +46,13 @@ const FEATURES = [
         requiredTier: 'free' as const,
     },
     {
+        title: 'Page Templates',
+        description: 'Install a curated widget bundle onto a new or existing page in one click.',
+        icon: BookTemplate,
+        href: '/page-templates',
+        requiredTier: 'pro' as const,
+    },
+    {
         title: 'Placements',
         description: 'Manage where widget templates are placed across your pages.',
         icon: Puzzle,
@@ -70,7 +77,15 @@ function GettingStartedChecklist() {
     const hasPlacement = Array.isArray(placements) && placements.length > 0;
     const allDone = hasEnabledTemplate && hasPlacement;
 
-    if (templatesLoading || placementsLoading || allDone) return null;
+    // Once all steps complete, show the finished state briefly then collapse.
+    const [collapsed, setCollapsed] = useState(false);
+    useEffect(() => {
+        if (!allDone) return;
+        const t = setTimeout(() => setCollapsed(true), 2500);
+        return () => clearTimeout(t);
+    }, [allDone]);
+
+    if (templatesLoading || placementsLoading || collapsed) return null;
 
     const navTo = (path: string) => {
         const nav = withContext(path);
@@ -91,7 +106,7 @@ function GettingStartedChecklist() {
         },
         {
             label: "You're live — widgets are on your storefront",
-            done: false,
+            done: allDone,
             action: null,
         },
     ];

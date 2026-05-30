@@ -176,6 +176,30 @@ export interface BCPageSeoFields {
 }
 
 /**
+ * Fetches the URL slug of a content page by ID. Used to construct the Page Builder
+ * `redirectIframeUrl` deep-link after duplication — BC Page Builder does not support
+ * a `pageId` query param, but it will open the page editor when given the URL slug.
+ *
+ * Returns `null` on any error so the caller can degrade gracefully (link omitted from toast).
+ */
+export async function getPageUrl(
+    accessToken: string,
+    storeHash: string,
+    pageId: string,
+    channelId: number,
+): Promise<string | null> {
+    try {
+        const bc = bigcommerceClient(accessToken, storeHash);
+        const res = await bc.get(
+            `/content/pages/${pageId}?channel_id=${channelId}`,
+        ) as BCItemResponse<{ url?: string }>;
+        return res.data.url ?? null;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * Fetches the SEO fields of a content page. Only applicable to the `pages/page`
  * template where the entityId is a v3 Content Pages id.
  */

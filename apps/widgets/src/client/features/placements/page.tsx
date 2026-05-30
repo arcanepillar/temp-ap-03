@@ -54,13 +54,14 @@ interface RegionGroupProps {
     items: PlacementRow[];
     channels: { id: number; name: string }[];
     storeHash?: string;
+    channelId?: number;
     onUpdate: (id: number, data: { label?: string | null; sortOrder?: number; overrideJson?: object | null }) => Promise<unknown>;
     onDelete: (id: number) => Promise<void>;
     onCopy: (id: number, targetChannelId: number) => Promise<unknown>;
     onReorder: (orderedIds: number[]) => Promise<void>;
 }
 
-function RegionGroup({ items, channels, storeHash, onUpdate, onDelete, onCopy, onReorder }: RegionGroupProps) {
+function RegionGroup({ items, channels, storeHash, channelId, onUpdate, onDelete, onCopy, onReorder }: RegionGroupProps) {
     const { orderedItems, activeIds, setOrderedIds } = useRegionOrder(items);
 
     const sensors = useSensors(
@@ -101,6 +102,7 @@ function RegionGroup({ items, channels, storeHash, onUpdate, onDelete, onCopy, o
                             placement={p}
                             channels={channels}
                             storeHash={storeHash}
+                            channelId={channelId ?? p.channelId}
                             onUpdate={onUpdate}
                             onDelete={onDelete}
                             onCopy={onCopy}
@@ -166,7 +168,7 @@ export default function PlacementsPage() {
                         <p className="mt-1 text-sm text-muted-foreground">
                             {view === 'all-channels'
                                 ? 'All channels — widget placements across every channel.'
-                                : `Active widget placements for channel #${channelId}.`}
+                                : `Active widget placements for ${channelMap.get(channelId ?? 0) ?? `channel #${channelId}`}.`}
                         </p>
                     </div>
                     <div className="flex items-center gap-1 rounded-lg border border-border p-0.5">
@@ -246,6 +248,7 @@ export default function PlacementsPage() {
                                         onUpdate={updatePlacement}
                                         channels={channels}
                                         storeHash={storeHash}
+                                        channelId={channelId ?? undefined}
                                         onDelete={deletePlacement}
                                         onCopy={copyToChannel}
                                         onReorder={reorderPlacements}
@@ -280,7 +283,7 @@ export default function PlacementsPage() {
                                         </p>
                                         <p className="mt-0.5 text-xs text-muted-foreground">
                                             {p.pageTemplate} · {p.regionName}
-                                            {p.entityId ? ` · entity ${p.entityId}` : ''}
+                                            {p.entityId ? ` · ID ${p.entityId}` : ''}
                                         </p>
                                     </div>
                                     <div className="shrink-0 text-right">

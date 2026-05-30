@@ -201,4 +201,100 @@ export function registerInternalRoutes(app: Hono) {
             return jsonResponse({ error: 'Trial reminder run failed' }, 500);
         }
     });
+
+    /**
+     * POST /api/internal/cancel-reminders
+     * Sends a heads-up email to merchants who have scheduled a subscription cancellation
+     * that will take effect within REMINDER_DAYS. Guards against duplicate sends with
+     * `cancelReminderSentAt` — same pattern as trial-reminders.
+     *
+     * Intended to be called daily by the Railway cron. Requires CRON_SECRET bearer token.
+     */
+    app.post('/api/internal/cancel-reminders', async (context) => {
+        if (!isAuthorized(context.req.raw)) {
+            return jsonResponse({ error: 'Unauthorized' }, 401);
+        }
+
+        const emailClient = await getEmailClient();
+        if (!emailClient) {
+            const { logger } = await import('../../lib/logger');
+            logger.info({}, 'Cancel reminder: email client not configured, skipping');
+            return jsonResponse({ skipped: true, reason: 'email not configured' });
+        }
+
+        const now = new Date();
+        const windowEnd = new Date(now.getTime() + REMINDER_DAYS * 24 * 60 * 60 * 1000);
+
+        try {
+            const [{ default: prisma }, { logger }] = await Promise.all([
+                import('../../lib/prisma'),
+                import('../../lib/logger'),
+            ]);
+
+            // Find stores with a scheduled cancellation date approaching within the window
+            // that haven't had a reminder sent yet for this cancellation cycle.
+            const plans = await prisma.plan.findMany({
+                where: {
+                    cancelScheduledAt: { gt: now, lte: windowEnd },
+                    cancelReminderSentAt: null,
+                },
+                select: {
+                    storeHash: true,
+                    cancelScheduledAt: true,
+                    tier: true,
+                    store: { select: { adminId: true } },
+                },
+            });
+
+            let sent = 0;
+            let skipped = 0;
+
+            for (const plan of plans) {
+                const adminId = plan.store?.adminId;
+                if (!adminId || !plan.cancelScheduledAt) {
+                    skipped++;
+                    continue;
+                }
+
+                const user = await prisma.user.findUnique({
+                    where: { userId: adminId },
+                    select: { email: true, username: true },
+                });
+
+                if (!user?.email) {
+                    skipped++;
+                    continue;
+                }
+
+                try {
+                    await emailClient.sendSubscriptionCancelled({
+                        appName: APP_NAME,
+                        ownerName: user.username ?? undefined,
+                        to: user.email,
+                    });
+
+                    await prisma.plan.update({
+                        data: { cancelReminderSentAt: now },
+                        where: { storeHash: plan.storeHash },
+                    });
+
+                    sent++;
+                } catch {
+                    logger.warn(
+                        { operation: 'sendCancelReminder', storeHash: plan.storeHash },
+                        'Cancel reminder send failed',
+                    );
+                    skipped++;
+                }
+            }
+
+            logger.info({ sent, skipped, windowDays: REMINDER_DAYS }, 'Cancel reminder run complete');
+            return jsonResponse({ sent, skipped });
+        } catch (error) {
+            captureError(error, { operation: 'cancel-reminders' });
+            const { logger } = await import('../../lib/logger');
+            logger.error({}, error instanceof Error ? error.message : String(error));
+            return jsonResponse({ error: 'Cancel reminder run failed' }, 500);
+        }
+    });
 }

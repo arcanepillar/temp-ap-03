@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// BigCommerce user identities are global across stores.
+model User {
+  id       Int     @id @default(autoincrement())
+  userId   Int     @unique
+  email    String
+  username String?
+}
+
+/// Store-scoped install state. Soft-deleted on uninstall — access token is
+/// cleared but the row survives so billing history is preserved on reinstall.
+model Store {
+  id            Int            @id @default(autoincrement())
+  storeHash     String         @unique @db.VarChar(10)
+  accessToken   String?
+  adminId       Int?
+  merchantAccountUuid String?
+  scope         String?
+  uninstalledAt DateTime?
+  plan          Plan?
+  billingChanges BillingChange[]
+  projects      PageProject[]
+  settings      StoreSettings?
+  customBlocks  CustomBlock[]
+}
+
+/// Billing and entitlement state. Survives uninstall/reinstall cycles —
+/// do not cascade-delete when a Store is soft-deleted.
+model Plan {
+  id               Int       @id @default(autoincrement())
+  storeHash        String    @unique
+  store            Store     @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+  /// free | starter | growth | pro | agency
+  tier             String    @default("free")
+  billingStatus    String    @default("active")
+  subscriptionId   String?
+  billingInterval  String?
+  currencyCode     String?
+  priceCents       Int?
+  providerProductLevel String?
+  catalogVersion   String?
+  reconciliationStatus String?
+  entitlementsJson Json?
+  trialEndsAt      DateTime?
+  currentPeriodEnd DateTime?
+  cancelScheduledAt DateTime?
+  /// Canvas has no per-channel model — these satisfy the shared PlanRow interface.
+  /// channelCount is always 1, activatedChannelIds is always [], lockedChannelId is null.
+  channelCount     Int       @default(1)
+  activatedChannelIds Int[]  @default([])
+  lockedChannelId  Int?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+/// Durable record of billing intents and checkout/cancellation outcomes.
+model BillingChange {
+  id                   Int       @id @default(autoincrement())
+  storeHash            String    @db.VarChar(10)
+  store                Store     @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+  kind                 String
+  status               String
+  targetTier           String?
+  targetChannelIds     Int[]
+  quotedAmount         Decimal   @db.Decimal(10, 2)
+  currencyCode         String    @default("USD")
+  billingInterval      String    @default("MONTH")
+  targetSubscriptionId String?
+  checkoutId           String?
+  checkoutUrl          String?
+  redirectNonce        String    @unique
+  effectiveAt          DateTime?
+  completedAt          DateTime?
+  failureReason        String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([storeHash, status, createdAt])
+}
+
+/// One record per BC content page that has been opened in the Canvas editor.
+/// The canonical GrapesJS project JSON lives in R2; this row is metadata only.
+model PageProject {
+  id              Int            @id @default(autoincrement())
+  storeHash       String         @db.VarChar(10)
+  store           Store          @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+  channelId       Int
+  /// BigCommerce content page ID (string from BC v3 API).
+  bcPageId        String
+  /// App-internal project identifier, stable across revisions.
+  projectId       String         @unique @default(cuid())
+  currentRevision Int            @default(1)
+  /// R2 object key for the current project JSON snapshot.
+  r2Key           String
+  /// SHA-256 of the managed section in the BC page body (ap-editor:start … ap-editor:end).
+  /// Scoped to the managed section only so edits outside the markers never trigger conflicts.
+  checksum        String
+  /// draft | published | conflict
+  status          String         @default("draft")
+  /// ISO timestamp of the last successful BC publish, for "Last published" display.
+  lastPublishedAt DateTime?
+  /// Set when a store/product/updated webhook fires for a product baked into this page.
+  /// Cleared on re-publish. Signals the merchant to use "Refresh data".
+  productDataStaleAt DateTime?
+  /// Last client-side quality/performance report captured during publish.
+  latestQualityReportJson Json?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  revisions       PageRevision[]
+
+  @@unique([storeHash, channelId, bcPageId])
+  @@index([storeHash, channelId])
+}
+
+/// Lightweight revision index — actual project JSON lives in R2.
+/// Retention per tier: Free 0, Starter 5, Growth 10, Pro/Agency 20.
+/// Oldest revision is purged on each save once the limit is exceeded.
+model PageRevision {
+  id          Int         @id @default(autoincrement())
+  projectId   String
+  project     PageProject @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  revision    Int
+  /// R2 object key for this revision's project JSON snapshot.
+  r2Key       String
+  publishedAt DateTime    @default(now())
+  /// Optional merchant label ("Before Christmas sale campaign").
+  note        String?
+
+  @@unique([projectId, revision])
+  @@index([projectId, publishedAt])
+}
+
+/// Per-store editor preferences. Brand tokens are injected into the GrapesJS
+/// editor preview CSS so merchants see accurate on-brand colours/fonts while editing.
+model StoreSettings {
+  id         Int     @id @default(autoincrement())
+  storeHash  String  @unique
+  store      Store   @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+  brandColor     String?
+  brandFont      String?
+  /// Flexible token storage for colors, typography, and layout variables.
+  designTokensJson Json?
+  /// Injected as a raw <style> block in the editor preview only — not published.
+  customCss      String?
+  /// R2 CDN URL: stores/{storeHash}/media/logo
+  logoUrl        String?
+  /// Primary storefront domain fetched from BC GET /v2/store on first load.
+  /// Used to build preview URLs: storefrontUrl + page.url
+  storefrontUrl  String?
+}
+
+/// User-saved reusable block sections. Payload JSON lives in R2;
+/// this row is metadata only so Postgres stays lean.
+model CustomBlock {
+  id        Int      @id @default(autoincrement())
+  storeHash String   @db.VarChar(10)
+  store     Store    @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+  name      String
+  /// R2 CDN URL for the block thumbnail image.
+  thumbnail String?
+  /// R2 object key for the GrapesJS component JSON.
+  r2Key     String
+  createdAt DateTime @default(now())
+
+  @@index([storeHash])
+}
+
+/// Join table that authorizes which BC users can act within which stores.
+model StoreUser {
+  id        Int     @id @default(autoincrement())
+  userId    Int
+  storeHash String  @db.VarChar(10)
+  isAdmin   Boolean @default(false)
+
+  @@unique([userId, storeHash])
+}
+
+/// App-local outbox for best-effort Platform API sync.
+/// Core flows write local state first; these events are delivered asynchronously.
+model PlatformSyncEvent {
+  id            String    @id @default(cuid())
+  eventType     String
+  payload       Json
+  status        String    @default("pending")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  deliveredAt   DateTime?
+  lastError     String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([eventType, createdAt])
+}

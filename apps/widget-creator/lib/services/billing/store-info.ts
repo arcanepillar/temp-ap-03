@@ -11,7 +11,7 @@ interface BCStoreInformation {
  * includes it, and the Store Information endpoint lets us backfill older installs.
  */
 export async function ensureMerchantAccountUuid(
-    accessToken: string | null,
+    accessToken: string | null | undefined,
     storeHash: string,
 ): Promise<string> {
     const identity = await getStoreBillingIdentity(storeHash);

@@ -5,6 +5,8 @@ import { ChevronDown, ChevronUp, RefreshCw, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import Link from '@/lib/navigation';
+import { useSession } from '@/context/session';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
@@ -41,11 +43,13 @@ interface Props {
 }
 
 export function WidgetTemplateCard({ template, onEnable, onDisable, onUpdate, onAddPlacement }: Props) {
+    const { withContext } = useSession();
     const [toggling, setToggling] = useState(false);
     const [updating, setUpdating] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
     const [createNewVersion, setCreateNewVersion] = useState(true);
+    const [previewOpen, setPreviewOpen] = useState(false);
 
     const handleToggle = async () => {
         setToggling(true);
@@ -99,13 +103,18 @@ export function WidgetTemplateCard({ template, onEnable, onDisable, onUpdate, on
             {/* Header */}
             <div className="flex flex-wrap items-start gap-3 p-4">
                 {template.thumbnailUrl && (
-                    <div className="relative size-12 shrink-0 overflow-hidden rounded-md bg-muted">
+                    <button
+                        type="button"
+                        className="relative size-12 shrink-0 overflow-hidden rounded-md bg-muted ring-offset-background transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        onClick={() => setPreviewOpen(true)}
+                        title="Preview thumbnail"
+                    >
                         <img
                             src={template.thumbnailUrl}
                             alt={template.name}
                             className="size-full object-cover"
                         />
-                    </div>
+                    </button>
                 )}
                 <div className="min-w-0 flex-[1_1_14rem]">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -150,10 +159,10 @@ export function WidgetTemplateCard({ template, onEnable, onDisable, onUpdate, on
                 <div className="ml-auto flex shrink-0 items-center justify-end gap-2">
                     {template.locked ? (
                         <Button variant="outline" size="sm" asChild>
-                            <a href="/billing">
+                            <Link href={withContext('/billing')}>
                                 <Zap className="size-3.5" />
                                 Upgrade
-                            </a>
+                            </Link>
                         </Button>
                     ) : (
                         <>
@@ -223,6 +232,25 @@ export function WidgetTemplateCard({ template, onEnable, onDisable, onUpdate, on
                 <div className="border-t border-border px-4 py-3">
                     <Badge variant="outline" className="text-xs text-muted-foreground">No configs available</Badge>
                 </div>
+            )}
+
+            {/* Thumbnail preview lightbox */}
+            {template.thumbnailUrl && (
+                <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+                    <DialogContent className="max-w-2xl p-0 overflow-hidden">
+                        <DialogHeader className="px-4 pt-4 pb-2">
+                            <DialogTitle className="text-sm">{template.name}</DialogTitle>
+                            {template.description && (
+                                <DialogDescription className="text-xs">{template.description}</DialogDescription>
+                            )}
+                        </DialogHeader>
+                        <img
+                            src={template.thumbnailUrl}
+                            alt={template.name}
+                            className="w-full object-contain max-h-[70vh]"
+                        />
+                    </DialogContent>
+                </Dialog>
             )}
 
             <Dialog open={updateDialogOpen} onOpenChange={setUpdateDialogOpen}>

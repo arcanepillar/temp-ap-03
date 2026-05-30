@@ -50,6 +50,7 @@ vi.mock('node:crypto', () => ({
 
 vi.mock('@/lib/auth', () => ({
     getAppOrigin: getAppOriginMock,
+    getBCVerify: vi.fn(),
     getSessionFromRequest: getSessionMock,
 }));
 
@@ -62,6 +63,7 @@ vi.mock('@/lib/db', () => ({
     getOrCreatePlan: getOrCreatePlanMock,
     getPendingBillingChangeForStore: getPendingBillingChangeForStoreMock,
     getStoreBillingIdentity: getStoreBillingIdentityMock,
+    lockFreeChannel: vi.fn(),
     markBillingChangeCheckout: markBillingChangeCheckoutMock,
     updatePlanBillingState: updatePlanBillingStateMock,
 }));
@@ -160,6 +162,12 @@ describe('billing route handlers', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('DIAGNOSTIC: dynamic import from billing-routes is mocked', async () => {
+        // Verify that the dynamic import of @/lib/db inside billing-routes.ts returns the mock
+        const mod = await import('@/lib/db');
+        expect(mod.getOrCreatePlan).toBe(getOrCreatePlanMock);
     });
 
     it('creates an immediate checkout for upgrades', async () => {

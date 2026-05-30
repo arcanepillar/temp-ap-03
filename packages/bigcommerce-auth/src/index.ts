@@ -241,13 +241,19 @@ export function createBigCommerceAuth<
   /**
    * Extracts and validates the session from an incoming request.
    *
-   * Checks the structured `cookies` API first (Next.js `NextRequest`), then
-   * falls back to manual `Cookie` header parsing — needed when the request
-   * object is a plain Web API `Request` without the Next.js cookie accessor.
+   * Resolution order:
+   * 1. Structured `cookies` API (Next.js `NextRequest`).
+   * 2. Manual `Cookie` header parsing — needed for plain Web API `Request` objects.
+   * 3. `signed_payload_jwt` query parameter — BC passes this on every iframe load.
+   *    Used as a fallback when the cookie is absent due to CHIPS race conditions
+   *    (cookie not yet committed after the `/api/load` redirect) or browser quirks
+   *    (Safari CHIPS support, merchant direct-open). The JWT is verified with the
+   *    same HMAC-SHA256 path used by `getBCVerify` in `/api/load`.
    */
   async function getSessionFromRequest(request: {
     cookies?: { get(name: string): { value?: string } | string | undefined };
     headers?: Headers;
+    url?: string;
   }): Promise<SessionContextProps<TUser>> {
     const cookieValue = request.cookies?.get(sessionCookieName);
     const encodedContext = typeof cookieValue === 'string' ? cookieValue : cookieValue?.value;
@@ -264,9 +270,31 @@ export function createBigCommerceAuth<
       .find((cookie) => cookie.startsWith(prefix))
       ?.slice(prefix.length);
 
-    return getSessionFromCookieValue(
-      cookieFromHeader ? decodeURIComponent(cookieFromHeader) : undefined,
-    );
+    if (cookieFromHeader) {
+      return getSessionFromCookieValue(decodeURIComponent(cookieFromHeader));
+    }
+
+    // Fall back to signed_payload_jwt query param — BC sends this on every iframe load.
+    // This covers the race where the cookie from /api/load has not yet been committed
+    // by the browser before the first API call fires.
+    if (request.url) {
+      const signedJwt = new URL(request.url).searchParams.get('signed_payload_jwt');
+      if (signedJwt) {
+        const session = getBCVerify({ signed_payload_jwt: signedJwt }) as BigCommerceSessionProps<TUser>;
+        const contextString = String(session.context ?? session.sub ?? '');
+        const storeHash = contextString.split('/')[1] || '';
+        const user = session.user;
+        if (storeHash && user?.id) {
+          const hasUser = await db.hasStoreUser(storeHash, String(user.id));
+          if (hasUser) {
+            const accessToken = await db.getStoreToken(storeHash);
+            return { accessToken, storeHash, user };
+          }
+        }
+      }
+    }
+
+    return getSessionFromCookieValue(undefined);
   }
 
   /**

@@ -133,6 +133,7 @@ export default function AdminTemplateDetailPage() {
                 open={drawerOpen}
                 onClose={() => setDrawerOpen(false)}
                 config={editing}
+                templateSchema={template?.schema}
                 onSave={(data) =>
                     editing ? updateConfig(editing.id, data) : createConfig(data)
                 }

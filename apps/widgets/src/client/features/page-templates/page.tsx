@@ -1,40 +1,55 @@
 'use client';
 
 import { useState } from 'react';
-import { Lock } from 'lucide-react';
+import { Lock, BookTemplate, CheckCircle2, Circle, Zap } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { usePageTemplates, type PageTemplateGroupWithState } from '@/hooks/use-page-templates';
+import { usePageTemplates, usePageTemplateMutations, type PageTemplateWithState } from '@/hooks/use-page-templates';
 import { useSession } from '@/context/session';
 import { useRouter } from '@/lib/navigation';
-import { InstallModal } from './install-modal';
-
-const TIER_LABELS: Record<string, string> = {
-    pro: 'Pro',
-    plus: 'Plus',
-};
+import { useAppShell } from '@/context/app-shell';
+import Link from '@/lib/navigation';
+import ApplyModal from './apply-modal';
 
 /**
  * Merchant-facing page template browser.
  *
- * Shows admin-curated page template groups as cards. Locked groups (plan tier
- * below minTier) show an upgrade prompt instead of an install button.
- * Pro+ merchants get the one-click install modal.
+ * Shows admin-curated page templates as cards. Each card lists required widget
+ * template dependencies with their enable state. Pro+ merchants can bulk-enable
+ * dependencies and then apply the template to a page. Free/Starter merchants see
+ * an upgrade prompt.
  */
 export default function PageTemplatesPage() {
-    const { data: groups, isLoading, error } = usePageTemplates();
+    const { data: templates, isLoading, error } = usePageTemplates();
+    const { apply, bulkEnable } = usePageTemplateMutations();
     const { withContext } = useSession();
+    const { channelId } = useAppShell();
     const router = useRouter();
 
-    const [installTarget, setInstallTarget] = useState<PageTemplateGroupWithState | null>(null);
+    const [applyTarget, setApplyTarget] = useState<PageTemplateWithState | null>(null);
+    const [enablingId, setEnablingId] = useState<number | null>(null);
 
-    const groupList = Array.isArray(groups) ? groups : [];
+    const templateList = Array.isArray(templates) ? templates : [];
 
     const goToBilling = () => {
         const nav = withContext('/billing');
         const qs = nav.query ? '?' + new URLSearchParams(nav.query).toString() : '';
         router.push(nav.pathname + qs);
+    };
+
+    const handleBulkEnable = async (template: PageTemplateWithState) => {
+        if (!channelId) return;
+        setEnablingId(template.id);
+        try {
+            await bulkEnable(template.id, channelId);
+            toast.success('Widget templates enabled.');
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Failed to enable widget templates.');
+        } finally {
+            setEnablingId(null);
+        }
     };
 
     return (
@@ -43,14 +58,14 @@ export default function PageTemplatesPage() {
                 <div className="mb-6">
                     <h1 className="text-base font-semibold">Page Templates</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Install a curated widget bundle onto a new or existing page in one click.
+                        Apply a curated page snapshot to a new or existing page in one click.
                     </p>
                 </div>
 
                 {isLoading && (
                     <div className="grid gap-4 sm:grid-cols-2">
                         {[...Array(4)].map((_, i) => (
-                            <Skeleton key={i} className="h-48 w-full rounded-xl" />
+                            <Skeleton key={i} className="h-56 w-full rounded-xl" />
                         ))}
                     </div>
                 )}
@@ -59,19 +74,27 @@ export default function PageTemplatesPage() {
                     <p className="text-sm text-destructive">Failed to load page templates.</p>
                 )}
 
-                {!isLoading && !error && groupList.length === 0 && (
-                    <p className="text-sm text-muted-foreground">
-                        No page templates available yet.
-                    </p>
+                {!isLoading && !error && templateList.length === 0 && (
+                    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border p-12 text-center">
+                        <BookTemplate className="size-8 text-muted-foreground/40" />
+                        <div>
+                            <p className="text-sm font-medium">No page templates yet</p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Page templates are curated by the Arcane &amp; Pillar team. Check back soon.
+                            </p>
+                        </div>
+                    </div>
                 )}
 
-                {!isLoading && !error && groupList.length > 0 && (
+                {!isLoading && !error && templateList.length > 0 && (
                     <div className="grid gap-4 sm:grid-cols-2">
-                        {groupList.map((group) => (
+                        {templateList.map((template) => (
                             <PageTemplateCard
-                                key={group.id}
-                                group={group}
-                                onInstall={() => setInstallTarget(group)}
+                                key={template.id}
+                                template={template}
+                                enabling={enablingId === template.id}
+                                onApply={() => setApplyTarget(template)}
+                                onBulkEnable={() => handleBulkEnable(template)}
                                 onUpgrade={goToBilling}
                             />
                         ))}
@@ -79,67 +102,110 @@ export default function PageTemplatesPage() {
                 )}
             </div>
 
-            <InstallModal
-                group={installTarget}
-                onClose={() => setInstallTarget(null)}
-                onInstalled={() => setInstallTarget(null)}
+            <ApplyModal
+                template={applyTarget}
+                onClose={() => setApplyTarget(null)}
+                onApplied={() => setApplyTarget(null)}
+                apply={apply}
             />
         </div>
     );
 }
 
 interface CardProps {
-    group: PageTemplateGroupWithState;
-    onInstall: () => void;
+    template: PageTemplateWithState;
+    enabling: boolean;
+    onApply: () => void;
+    onBulkEnable: () => void;
     onUpgrade: () => void;
 }
 
-/** Single page template group card with thumbnail, description, tier badge, and action. */
-function PageTemplateCard({ group, onInstall, onUpgrade }: CardProps) {
+/**
+ * Single page template card.
+ * Shows thumbnail, name, description, dependency chips, and context-appropriate action button.
+ */
+function PageTemplateCard({ template, enabling, onApply, onBulkEnable, onUpgrade }: CardProps) {
+    const allDepsEnabled = template.dependencies.every((d) => d.enabled);
+    const hasDeps = template.dependencies.length > 0;
+    const canApply = allDepsEnabled || !hasDeps;
+
     return (
         <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-            {group.thumbnailUrl ? (
+            {template.thumbnailUrl ? (
                 <img
-                    src={group.thumbnailUrl}
-                    alt={group.name}
+                    src={template.thumbnailUrl}
+                    alt={template.name}
                     className="h-36 w-full object-cover"
                 />
             ) : (
                 <div className="flex h-36 w-full items-center justify-center bg-muted">
-                    <span className="text-xs text-muted-foreground">No preview</span>
+                    <BookTemplate className="size-8 text-muted-foreground/30" />
                 </div>
             )}
 
             <div className="flex flex-1 flex-col gap-3 p-4">
                 <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-medium leading-snug">{group.name}</p>
-                    {group.locked && (
+                    <p className="text-sm font-medium leading-snug">{template.name}</p>
+                    {template.locked && (
                         <Badge variant="secondary" className="shrink-0 gap-1 text-xs">
                             <Lock className="size-2.5" />
-                            {TIER_LABELS[group.minTier] ?? group.minTier}+
+                            Pro+
                         </Badge>
                     )}
                 </div>
 
-                {group.description && (
+                {template.description && (
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                        {group.description}
+                        {template.description}
                     </p>
                 )}
 
-                <p className="text-xs text-muted-foreground">
-                    {group.items.length} widget{group.items.length === 1 ? '' : 's'}
-                </p>
+                {/* Dependency chips — show enable state at a glance */}
+                {hasDeps && (
+                    <div className="flex flex-wrap gap-1.5">
+                        {template.dependencies.map((dep) => (
+                            <span
+                                key={dep.id}
+                                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                                title={dep.enabled ? 'Enabled' : 'Not enabled — required before applying'}
+                            >
+                                {dep.enabled
+                                    ? <CheckCircle2 className="size-2.5 text-green-500 shrink-0" />
+                                    : <Circle className="size-2.5 text-amber-500 shrink-0" />}
+                                {dep.widgetTemplate.name}
+                            </span>
+                        ))}
+                    </div>
+                )}
 
-                <div className="mt-auto">
-                    {group.locked ? (
-                        <Button size="sm" variant="outline" className="w-full" onClick={onUpgrade}>
-                            Upgrade to install
+                <div className="mt-auto flex flex-col gap-2">
+                    {template.locked ? (
+                        <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={onUpgrade}>
+                            <Zap className="size-3.5" />
+                            Upgrade to apply
                         </Button>
                     ) : (
-                        <Button size="sm" className="w-full" onClick={onInstall}>
-                            Install
-                        </Button>
+                        <>
+                            {!canApply && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="w-full"
+                                    onClick={onBulkEnable}
+                                    disabled={enabling}
+                                >
+                                    {enabling ? 'Enabling…' : 'Enable required widgets'}
+                                </Button>
+                            )}
+                            <Button
+                                size="sm"
+                                className="w-full"
+                                onClick={onApply}
+                                disabled={!canApply}
+                            >
+                                Apply to page
+                            </Button>
+                        </>
                     )}
                 </div>
             </div>

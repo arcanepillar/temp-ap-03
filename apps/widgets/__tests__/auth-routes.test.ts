@@ -53,7 +53,17 @@ vi.mock('@/lib/auth', () => ({
 }));
 
 vi.mock('@/lib/db', () => ({
+    abandonBillingChange: vi.fn(),
+    completeBillingChange: vi.fn(),
+    createBillingChange: vi.fn(),
+    failBillingChange: vi.fn(),
+    getBillingChangeByNonce: vi.fn(),
     getOrCreatePlan: getOrCreatePlanMock,
+    getPendingBillingChangeForStore: vi.fn().mockResolvedValue(null),
+    getStoreBillingIdentity: vi.fn(),
+    lockFreeChannel: vi.fn(),
+    markBillingChangeCheckout: vi.fn(),
+    updatePlanBillingState: vi.fn(),
 }));
 
 vi.mock('@/lib/platform', () => ({

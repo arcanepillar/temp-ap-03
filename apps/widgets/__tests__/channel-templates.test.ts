@@ -6,7 +6,7 @@ const {
     wtFindManyMock, wtFindUniqueMock,
     swtFindUniqueMock, swtCreateMock, swtDeleteMock, swtUpdateMock,
     ctCountMock, ctFindUniqueMock, ctUpsertMock,
-    bcDeleteMock, bcPostMock, bcPutMock,
+    bcDeleteMock, bcGetMock, bcPostMock, bcPutMock,
 } = vi.hoisted(() => ({
     wtFindManyMock: vi.fn(),
     wtFindUniqueMock: vi.fn(),
@@ -18,6 +18,7 @@ const {
     ctFindUniqueMock: vi.fn(),
     ctUpsertMock: vi.fn(),
     bcDeleteMock: vi.fn(),
+    bcGetMock: vi.fn(),
     bcPostMock: vi.fn(),
     bcPutMock: vi.fn(),
 }));
@@ -36,7 +37,7 @@ vi.mock('../lib/prisma', () => ({
 }));
 
 vi.mock('../lib/auth', () => ({
-    bigcommerceClient: vi.fn(() => ({ delete: bcDeleteMock, post: bcPostMock, put: bcPutMock })),
+    bigcommerceClient: vi.fn(() => ({ delete: bcDeleteMock, get: bcGetMock, post: bcPostMock, put: bcPutMock })),
 }));
 
 import {
@@ -214,15 +215,18 @@ describe('enableTemplate', () => {
         expect(bcPostMock).toHaveBeenCalledWith('/content/widget-templates', {
             name: 'Banner',
             template: '<div>{{heading}}</div>',
+            channel_id: CHANNEL,
         });
         expect(swtCreateMock).toHaveBeenCalledWith(
             expect.objectContaining({ data: expect.objectContaining({ bcTemplateUuid: 'bc-uuid-1', version: 1 }) }),
         );
     });
 
-    it('reuses the existing BC UUID without calling BC when already provisioned', async () => {
+    it('reuses the existing BC UUID without calling BC post when already provisioned and BC confirms UUID', async () => {
         wtFindUniqueMock.mockResolvedValue(makeTemplate());
         swtFindUniqueMock.mockResolvedValue({ id: 1, storeHash: STORE, widgetTemplateId: 1, bcTemplateUuid: 'existing-uuid' });
+        // BC GET confirms the template still exists.
+        bcGetMock.mockResolvedValue({ data: { uuid: 'existing-uuid' } });
         ctUpsertMock.mockResolvedValue(makeChannelTemplate(true));
         ctCountMock.mockResolvedValue(0);
 
@@ -231,9 +235,28 @@ describe('enableTemplate', () => {
         expect(bcPostMock).not.toHaveBeenCalled();
     });
 
+    it('re-provisions when BC returns 404 for the stored UUID (stale row)', async () => {
+        wtFindUniqueMock.mockResolvedValue(makeTemplate());
+        swtFindUniqueMock.mockResolvedValue({ id: 1, storeHash: STORE, widgetTemplateId: 1, bcTemplateUuid: 'stale-uuid' });
+        // BC GET 404 — template was deleted externally.
+        bcGetMock.mockRejectedValue(Object.assign(new Error('not found'), { status: 404 }));
+        swtDeleteMock.mockResolvedValue(undefined);
+        bcPostMock.mockResolvedValue({ data: { uuid: 'new-uuid' } });
+        swtCreateMock.mockResolvedValue({ id: 2, storeHash: STORE, widgetTemplateId: 1, bcTemplateUuid: 'new-uuid' });
+        ctUpsertMock.mockResolvedValue(makeChannelTemplate(true));
+        ctCountMock.mockResolvedValue(0);
+
+        await enableTemplate(STORE, CHANNEL, 1, ACCESS_TOKEN, 'free');
+
+        expect(swtDeleteMock).toHaveBeenCalled();
+        expect(bcPostMock).toHaveBeenCalled();
+    });
+
     it('upserts the channel template with enabled=true', async () => {
         wtFindUniqueMock.mockResolvedValue(makeTemplate());
         swtFindUniqueMock.mockResolvedValue({ id: 1, storeHash: STORE, widgetTemplateId: 1, bcTemplateUuid: 'uuid' });
+        // BC GET confirms the template still exists.
+        bcGetMock.mockResolvedValue({ data: { uuid: 'uuid' } });
         ctUpsertMock.mockResolvedValue(makeChannelTemplate(true));
         ctCountMock.mockResolvedValue(0);
 

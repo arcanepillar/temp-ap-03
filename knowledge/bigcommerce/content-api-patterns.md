@@ -2,7 +2,7 @@
 
 - Scope: `workspace-shared`
 - Status: `active`
-- Last reviewed: `2026-04-20`
+- Last reviewed: `2026-05-28`
 - Seed source: `apps/duplicator/app/api/bc/*.ts`, `apps/duplicator/lib/services/bigcommerce-content.ts`
 
 ## Summary
@@ -49,7 +49,44 @@ generic BC service layer. Examples:
 - service helpers become hard to reuse if they depend on request-local concerns
 - template/entity mismatches should be validated before BC writes
 
+---
+
+## Page Builder Deep-Link
+
+Use this URL format when linking to Page Builder from any app:
+
+```
+https://store-{storeHash}.mybigcommerce.com/manage/page-builder?channelId={channelId}&redirectIframeUrl={pageSlug}/
+```
+
+- `channelId` is required — without it BC defaults to channel 1 regardless of context
+- `redirectIframeUrl` is the storefront URL slug for the page (trailing slash required)
+- The old format `/manage/page-builder/{templateFile}` does not work
+
+### template_file → redirectIframeUrl mapping
+
+| BC template_file | redirectIframeUrl |
+|---|---|
+| `pages/home` | `/` |
+| `pages/product` | `products/` |
+| `pages/category` | `categories/` |
+| `pages/brand` | `brands/` |
+| `pages/blog-post` | `blog/` |
+| `pages/cart` | `cart/` |
+| `pages/search` | `search/` |
+| `pages/page` | `{page-url-slug}/` |
+| custom | strip `pages/` prefix, append `/` |
+
+### Widgets and Page Builder visibility
+
+`POST /content/placements` with `status: 'active'` publishes the widget to the live storefront
+immediately — no merchant action in Page Builder required. `status: 'inactive'` creates the
+placement but keeps it hidden everywhere until activated. Valid values: `'active'` | `'inactive'`.
+
+---
+
 ## Related Docs
 
 - [auth-session.md](./auth-session.md)
+- [widgets-api.md](./widgets-api.md)
 - [../platform/nextjs-patterns.md](../platform/nextjs-patterns.md)

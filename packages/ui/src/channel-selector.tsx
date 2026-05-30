@@ -84,7 +84,7 @@ export function ChannelSelector({ value, onChange, channels, isLoading, plan }: 
                                     )}
                                     {needsAddOn && (
                                         <Badge variant="outline" className="text-[10px]">
-                                            Add-on
+                                            + Add channel
                                         </Badge>
                                     )}
                                 </span>
@@ -101,6 +101,13 @@ export function ChannelSelector({ value, onChange, channels, isLoading, plan }: 
             {isFree && lockedChannelId !== null && (
                 <p className="text-[10px] text-muted-foreground/70">
                     Free plan is locked to this channel. Upgrade to use others.
+                </p>
+            )}
+            {!isFree && channels.some((ch, idx) =>
+                activatedIds.length > 0 ? !activatedIds.includes(ch.id) : idx + 1 > coveredChannels
+            ) && (
+                <p className="text-[10px] text-muted-foreground/70">
+                    Channels marked "+ Add channel" require a paid add-on. Manage them in Billing.
                 </p>
             )}
         </div>

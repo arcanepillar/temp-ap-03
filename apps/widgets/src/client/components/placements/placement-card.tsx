@@ -40,16 +40,69 @@ interface Props {
     placement: PlacementRow;
     channels?: Channel[];
     storeHash?: string;
+    channelId?: number;
     onUpdate: (id: number, data: { label?: string | null; sortOrder?: number; overrideJson?: object | null }) => Promise<unknown>;
     onDelete: (id: number) => Promise<void>;
     onCopy: (id: number, targetChannelId: number) => Promise<unknown>;
 }
 
-function pageBuilderUrl(storeHash: string, templateFile: string) {
-    return `https://store-${storeHash}.mybigcommerce.com/manage/page-builder/${encodeURIComponent(templateFile)}`;
+/** Strips leading/trailing slashes from a BC page URL slug for use as redirectIframeUrl. */
+function normalizePageSlug(url: string): string {
+    return url.replace(/^\/+|\/+$/g, '');
 }
 
-export function PlacementCard({ placement, channels = [], storeHash, onUpdate, onDelete, onCopy }: Props) {
+/**
+ * Builds the BC Page Builder deep-link for a placement.
+ *
+ * Format: https://store-{hash}.mybigcommerce.com/manage/page-builder?channelId={id}&redirectIframeUrl={slug}/
+ *
+ * redirectIframeUrl must be the actual storefront URL slug for the target page — BC doesn't
+ * derive it from the template file. For content pages (pages/page), entitySlug holds the
+ * page's URL slug (e.g. "test02/"). For other page types, we use the conventional path.
+ */
+function pageBuilderUrl(storeHash: string, channelId: number, templateFile: string, entityId?: string | null, entitySlug?: string | null): string {
+    const slug = templateFile.replace(/^pages\//, '');
+    const iframeUrl = (() => {
+        if (slug === 'home' || slug === 'index') return '/';
+        if (slug === 'product') return entityId ? `products/${entityId}/` : 'products/';
+        if (slug === 'category') return entityId ? `categories/${entityId}/` : 'categories/';
+        if (slug === 'brand') return entityId ? `brands/${entityId}/` : 'brands/';
+        if (slug === 'blog-post') return entityId ? `blog/${entityId}/` : 'blog/';
+        if (slug === 'cart') return 'cart/';
+        if (slug === 'search') return 'search/';
+        // For content pages (pages/page), use the stored URL slug — not a template-derived path.
+        // entitySlug comes from the BC pages API response (e.g. "/test02" → "test02/").
+        if (slug === 'page' && entitySlug) return normalizePageSlug(entitySlug);
+        // Custom template files — strip pages/ prefix.
+        return `${slug}/`;
+    })();
+    const params = new URLSearchParams({ channelId: String(channelId), redirectIframeUrl: iframeUrl });
+    return `https://store-${storeHash}.mybigcommerce.com/manage/page-builder?${params}`;
+}
+
+/**
+ * Returns a best-effort storefront URL for a placement's page template.
+ * BC template file paths map to storefront routes predictably for common page types.
+ * Entity ID is appended for specific-entity placements (e.g. a product page).
+ */
+function storefrontUrl(storeHash: string, templateFile: string, entityId: string | null): string {
+    const base = `https://store-${storeHash}.mybigcommerce.com`;
+    const slug = templateFile
+        .replace(/^pages\//, '')  // strip leading "pages/"
+        .replace(/\.html$/, '');  // strip .html extension if present
+    const path = (() => {
+        if (slug === 'home' || slug === 'index') return '/';
+        if (slug === 'product' && entityId) return `/product.php?productId=${entityId}`;
+        if (slug === 'category' && entityId) return `/categories.php?categoryId=${entityId}`;
+        if (slug === 'brand' && entityId) return `/brand/${entityId}/`;
+        if (slug === 'cart') return '/cart.php';
+        if (slug === 'search') return '/search.php';
+        return `/${slug}/`;
+    })();
+    return `${base}${path}`;
+}
+
+export function PlacementCard({ placement, channels = [], storeHash, channelId, onUpdate, onDelete, onCopy }: Props) {
     const [deleting, setDeleting] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [copyDialogOpen, setCopyDialogOpen] = useState(false);
@@ -147,7 +200,7 @@ export function PlacementCard({ placement, channels = [], storeHash, onUpdate, o
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                         {placement.pageTemplate}
-                        {placement.entityId ? ` · entity ${placement.entityId}` : ''}
+                        {placement.entityId ? ` · ID ${placement.entityId}` : ''}
                         {' · '}{placement.regionName}
                         {' · order '}{placement.sortOrder}
                         {placement.overrideJson ? ' · overrides set' : ''}
@@ -155,10 +208,10 @@ export function PlacementCard({ placement, channels = [], storeHash, onUpdate, o
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                    {storeHash && (
+                    {storeHash && channelId && (
                         <Button variant="ghost" size="sm" asChild>
                             <a
-                                href={pageBuilderUrl(storeHash, placement.pageTemplate)}
+                                href={pageBuilderUrl(storeHash, channelId, placement.pageTemplate, placement.entityId, placement.entitySlug)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                             >
@@ -179,6 +232,18 @@ export function PlacementCard({ placement, channels = [], storeHash, onUpdate, o
                                 <Pencil className="size-3.5" />
                                 Edit
                             </DropdownMenuItem>
+                            {storeHash && (
+                                <DropdownMenuItem asChild>
+                                    <a
+                                        href={storefrontUrl(storeHash, placement.pageTemplate, placement.entityId)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >
+                                        <ExternalLink className="size-3.5" />
+                                        View on storefront
+                                    </a>
+                                </DropdownMenuItem>
+                            )}
                             {otherChannels.length > 0 && (
                                 <DropdownMenuItem onClick={() => setCopyDialogOpen(true)}>
                                     <Copy className="size-3.5" />

@@ -6,8 +6,9 @@
     "pnpm": ">=10"
   },
   "scripts": {
-    "predev": "prisma generate && pnpm build:hono",
-    "dev": "tsx watch src/server/index.ts",
+    "predev": "prisma generate",
+    "dev": "concurrently -k -n vite,hono \"pnpm dev:client\" \"pnpm dev:hono\"",
+    "dev:client": "vite --config vite.config.ts",
     "dev:hono": "tsx watch src/server/index.ts",
     "build": "prisma generate && prisma migrate deploy && vite build --config vite.config.ts && vite build --config vite.server.config.ts && tsc --noEmit -p tsconfig.hono.json",
     "build:hono": "vite build --config vite.config.ts && vite build --config vite.server.config.ts && tsc --noEmit -p tsconfig.hono.json",
@@ -27,6 +28,7 @@
     "@arcane/bigcommerce-auth": "workspace:*",
     "@arcane/bigcommerce-billing": "workspace:*",
     "@arcane/billing": "workspace:*",
+    "@arcane/billing-routes": "workspace:*",
     "@arcane/content-client": "workspace:*",
     "@arcane/embed": "workspace:*",
     "@arcane/error-reporter": "workspace:*",
@@ -73,6 +75,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "^4.1.4",
+    "concurrently": "^10.0.0",
     "eslint": "^9",
     "jsdom": "^29.0.2",
     "prisma": "^7.6.0",

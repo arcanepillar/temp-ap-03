@@ -74,6 +74,7 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                 createPage,
                 getPageSeoFields,
                 getPageSnapshot,
+                getPageUrl,
                 patchPageSeoFields,
                 publishPageWidgets,
                 resolveEntityLabel,
@@ -237,7 +238,22 @@ export function registerDuplicatorWorkflowRoutes(app: Hono) {
                 plan.tier,
             );
 
-            return jsonResponse({ success: true, destEntityId, seoFailed });
+            // Resolve the destination page URL so the client can build a Page Builder deep-link.
+            // BC Page Builder uses `?redirectIframeUrl=/slug/` — it does not support `?pageId=N`.
+            // Only meaningful for `pages/page` entities; singleton templates have no URL.
+            let destPageUrl: string | null = null;
+            if (destTemplate === 'pages/page' && destEntityId) {
+                // For newly created pages the URL comes from the create response (already known).
+                // For existing pages we fetch it; best-effort — a null just omits the toast link.
+                destPageUrl = newPageData?.url ?? await getPageUrl(
+                    accessToken,
+                    session.storeHash,
+                    destEntityId,
+                    channelId,
+                );
+            }
+
+            return jsonResponse({ success: true, destEntityId, seoFailed, destPageUrl });
         } catch (error) {
             if (session?.storeHash && body?.sourceTemplate) {
                 const { logDuplication } = await import('@/lib/db');

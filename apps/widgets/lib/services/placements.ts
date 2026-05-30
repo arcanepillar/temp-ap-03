@@ -10,10 +10,14 @@ export interface CreatePlacementInput {
     channelId: number;
     pageTemplate: string;
     entityId?: string | null;
+    /** URL slug for the entity — populated for content pages so the Page Builder link is correct. */
+    entitySlug?: string | null;
     regionName: string;
     sortOrder?: number;
     label?: string | null;
     overrideJson?: object | null;
+    /** BC placement visibility. Defaults to 'inactive' so merchants can preview before publishing. */
+    status?: 'active' | 'inactive';
     // Exactly one of these must be set:
     widgetConfigId?: number | null;
     merchantWidgetTemplateId?: number | null;
@@ -89,15 +93,21 @@ export async function listAllPlacements(storeHash: string): Promise<WidgetPlacem
 
 /**
  * Creates a placement in our DB and in the BC Widgets API.
- * BC placement UUID is stored after successful BC call. If the BC call fails
- * the DB row is rolled back so the two systems stay in sync.
+ *
+ * BC's Placements API requires a pre-existing widget instance UUID, not a template UUID.
+ * The flow is two-step:
+ *   1. POST /content/widgets — create a widget instance from the template; returns widget_uuid.
+ *   2. POST /content/placements — link the widget instance to a page region.
+ *
+ * Both UUIDs are stored locally so they can be cleaned up on delete.
+ * If the placements call fails, the orphaned widget instance is deleted to avoid accumulation.
  */
 export async function createPlacement(
     storeHash: string,
     accessToken: string,
     input: CreatePlacementInput,
 ): Promise<WidgetPlacement> {
-    const { channelId, pageTemplate, entityId, regionName, sortOrder = 0, label, overrideJson, widgetConfigId, merchantWidgetTemplateId } = input;
+    const { channelId, pageTemplate, entityId, entitySlug, regionName, sortOrder = 0, label, overrideJson, status = 'active', widgetConfigId, merchantWidgetTemplateId } = input;
 
     if ((!widgetConfigId && !merchantWidgetTemplateId) || (widgetConfigId && merchantWidgetTemplateId)) {
         throw createHttpError(400, 'Exactly one of widgetConfigId or merchantWidgetTemplateId must be set.');
@@ -105,16 +115,53 @@ export async function createPlacement(
 
     const bcTemplateUuid = await resolveBcTemplateUuid(storeHash, widgetConfigId, merchantWidgetTemplateId);
 
-    // Create the BC widget placement first so we can store the returned UUID.
     const bc = bigcommerceClient(accessToken, storeHash);
-    const bcRes = await bc.post('/content/placements', {
-        template_file: pageTemplate,
-        channel_id: channelId,
-        region: regionName,
-        sort_order: sortOrder,
-        ...(entityId ? { entity_id: entityId } : {}),
-        widget: { widget_template: { uuid: bcTemplateUuid } },
+
+    // Step 1: create a widget instance from the template.
+    // BC's widget_configuration must contain the complete config — BC does not merge with template
+    // defaults. We merge baseConfig (from WidgetConfig.configJson) with per-placement overrides.
+    // BC also requires a name field on the widget instance.
+    let baseConfigJson: Record<string, unknown> = {};
+    let widgetName = label ?? 'Widget';
+    if (widgetConfigId) {
+        const config = await prisma.widgetConfig.findUnique({
+            where: { id: widgetConfigId },
+            select: { configJson: true, name: true },
+        });
+        if (config?.configJson && typeof config.configJson === 'object' && !Array.isArray(config.configJson)) {
+            baseConfigJson = config.configJson as Record<string, unknown>;
+        }
+        // Use the config name as the widget name when no explicit label was provided.
+        if (!label && config?.name) widgetName = config.name;
+    }
+    const widgetConfiguration = { ...baseConfigJson, ...(overrideJson ?? {}) };
+
+    const widgetRes = await bc.post('/content/widgets', {
+        name: widgetName,
+        widget_template_uuid: bcTemplateUuid,
+        widget_configuration: widgetConfiguration,
     }) as { data: { uuid: string } };
+    const bcWidgetUuid = widgetRes.data.uuid;
+
+    // Step 2: create the placement linking the widget instance to the page region.
+    // On failure, clean up the widget instance so we don't accumulate orphans.
+    let bcPlacementUuid: string;
+    try {
+        const placementRes = await bc.post('/content/placements', {
+            widget_uuid: bcWidgetUuid,
+            template_file: pageTemplate,
+            channel_id: channelId,
+            region: regionName,
+            sort_order: sortOrder,
+            status,
+            ...(entityId ? { entity_id: entityId } : {}),
+        }) as { data: { uuid: string } };
+        bcPlacementUuid = placementRes.data.uuid;
+    } catch (err) {
+        // Best-effort cleanup of the orphaned widget instance before re-throwing.
+        await bc.delete(`/content/widgets/${bcWidgetUuid}`).catch(() => {});
+        throw err;
+    }
 
     return prisma.widgetPlacement.create({
         data: {
@@ -122,12 +169,14 @@ export async function createPlacement(
             channelId,
             pageTemplate,
             entityId: entityId ?? null,
+            entitySlug: entitySlug ?? null,
             regionName,
             sortOrder,
             label: label ?? null,
             // Prisma requires DbNull (not JS null) to write a database NULL into a nullable Json column.
             overrideJson: overrideJson ?? Prisma.DbNull,
-            bcPlacementUuid: bcRes.data.uuid,
+            bcWidgetUuid,
+            bcPlacementUuid,
             widgetConfigId: widgetConfigId ?? null,
             merchantWidgetTemplateId: merchantWidgetTemplateId ?? null,
         },
@@ -171,11 +220,18 @@ export async function deletePlacement(
     });
     if (!placement) throw createHttpError(404, 'Placement not found.');
 
+    const bc = bigcommerceClient(accessToken, storeHash);
+
     if (placement.bcPlacementUuid) {
-        const bc = bigcommerceClient(accessToken, storeHash);
         await bc.delete(`/content/placements/${placement.bcPlacementUuid}`).catch(() => {
             // Placement already gone from BC — proceed with local delete.
         });
+    }
+
+    // Delete the widget instance after removing the placement.
+    // BC may auto-delete it when the placement is removed, so 404 is expected and safe to ignore.
+    if (placement.bcWidgetUuid) {
+        await bc.delete(`/content/widgets/${placement.bcWidgetUuid}`).catch(() => {});
     }
 
     await prisma.widgetPlacement.delete({ where: { id: placementId } });
@@ -220,6 +276,7 @@ export async function copyPlacementToChannel(
         channelId: targetChannelId,
         pageTemplate: src.pageTemplate,
         entityId: src.entityId,
+        entitySlug: src.entitySlug,
         regionName: src.regionName,
         sortOrder: src.sortOrder,
         label: src.label ? `${src.label} (copy)` : null,

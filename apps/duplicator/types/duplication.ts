@@ -44,4 +44,9 @@ export interface DuplicateResponse {
   destEntityId: string;
   /** True when widget publish succeeded but SEO field copy failed. Client should warn. */
   seoFailed?: boolean;
+  /**
+   * URL slug of the destination page (e.g. `/about/`). Only present for `pages/page`
+   * entities. Used by the client to build the Page Builder `redirectIframeUrl` deep-link.
+   */
+  destPageUrl?: string | null;
 }

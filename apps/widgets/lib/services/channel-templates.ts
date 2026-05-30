@@ -114,8 +114,10 @@ export async function enableTemplate(
     }
 
     // Provision the BC template for this store if not already done.
+    // channel_id is required so Page Builder shows the template in the correct channel.
     await ensureStoreWidgetTemplate(
         storeHash,
+        channelId,
         widgetTemplateId,
         buildBcTemplatePayload(template),
         template.version,
@@ -207,10 +209,19 @@ export async function updateStoreWidgetTemplate(
 
 /**
  * Creates the widget template in the merchant's BC store on first enable and stores
- * the resulting UUID. Idempotent — if the row already exists the BC call is skipped.
+ * the resulting UUID.
+ *
+ * channel_id is included in the BC POST so the template appears in Page Builder for
+ * the correct channel — without it BC defaults to channel 1 only.
+ *
+ * If a local UUID row already exists, we verify the template still exists in BC.
+ * A 404 from BC means the template was deleted externally (e.g. directly in Page Builder
+ * or by a previous app uninstall). In that case we delete the stale local row and
+ * re-provision so the template appears in Page Builder again.
  */
 async function ensureStoreWidgetTemplate(
     storeHash: string,
+    channelId: number,
     widgetTemplateId: number,
     bcTemplatePayload: object,
     templateVersion: number,
@@ -219,10 +230,33 @@ async function ensureStoreWidgetTemplate(
     const existing = await prisma.storeWidgetTemplate.findUnique({
         where: { storeHash_widgetTemplateId: { storeHash, widgetTemplateId } },
     });
-    if (existing) return existing;
+
+    if (existing) {
+        // Verify the UUID still exists in BC. If BC returns 404 the template was removed
+        // externally — clear the stale row and fall through to re-provision.
+        const bc = bigcommerceClient(accessToken, storeHash);
+        let stillExists = true;
+        try {
+            await bc.get(`/content/widget-templates/${existing.bcTemplateUuid}`);
+        } catch (err) {
+            if (getBigCommerceStatus(err) === 404) {
+                stillExists = false;
+                await prisma.storeWidgetTemplate.delete({
+                    where: { storeHash_widgetTemplateId: { storeHash, widgetTemplateId } },
+                });
+            } else {
+                // Non-404 errors (network, auth) should not block the enable flow silently.
+                throw err;
+            }
+        }
+        if (stillExists) return existing;
+    }
 
     const bc = bigcommerceClient(accessToken, storeHash);
-    const res = await bc.post('/content/widget-templates', bcTemplatePayload) as {
+    const res = await bc.post('/content/widget-templates', {
+        ...bcTemplatePayload,
+        channel_id: channelId,
+    }) as {
         data: { uuid: string };
     };
     const bcTemplateUuid = res.data.uuid;

@@ -19,8 +19,12 @@ const APP_SLUG = 'widget-creator'
 
 export const APP_EVENT_TYPES = [
   'page.loaded',
-  'template.enabled',
-  'template.disabled',
+  'template.created',
+  'template.updated',
+  'template.deleted',
+  'template.imported',
+  'template.exported',
+  'template.rollback',
   'placement.saved',
   'billing.checkout',
 ] as const
@@ -29,14 +33,24 @@ export type AppEventType = (typeof APP_EVENT_TYPES)[number]
 
 const metaSchemas = {
   'page.loaded': z.object({}).optional(),
-  'template.enabled': z.object({
+  'template.created': z.object({
     templateId: z.number(),
-    channelId: z.number(),
-    minTier: z.string().optional(),
   }),
-  'template.disabled': z.object({
+  'template.updated': z.object({
     templateId: z.number(),
-    channelId: z.number(),
+  }),
+  'template.deleted': z.object({
+    templateId: z.number(),
+  }),
+  'template.imported': z.object({
+    templateId: z.number(),
+  }),
+  'template.exported': z.object({
+    templateId: z.number(),
+  }),
+  'template.rollback': z.object({
+    templateId: z.number(),
+    versionId: z.number(),
   }),
   'placement.saved': z.object({
     channelId: z.number(),

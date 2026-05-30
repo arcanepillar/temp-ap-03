@@ -129,7 +129,9 @@ export function registerBigCommerceContentRoutes(app: Hono) {
                 case 'page': {
                     await assertPlanCoversChannel(accessToken, session.storeHash, channelId);
                     const pages = await listPages(accessToken, session.storeHash, channelId);
-                    entities = pages.map(({ id, name }) => ({ id, name }));
+                    // Include url so the client can build the correct Page Builder deep-link
+                    // (redirectIframeUrl must be the page's URL slug, not a template-file-derived path).
+                    entities = pages.map(({ id, name, url }) => ({ id, name, url }));
                     break;
                 }
                 case 'category':
