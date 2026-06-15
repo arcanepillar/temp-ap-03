@@ -3,12 +3,12 @@
 - Scope: `app-specific`
 - Status: `active`
 - Last reviewed: `2026-04-19`
-- Canonical sources: `src/server/routes/**`, `lib/auth.ts`, `lib/services/**`, `lib/db.ts`
+- Canonical sources: `src/server/*-routes.ts`, `lib/auth.ts`, `lib/services/**`, `lib/db.ts`
 
 ## Install Auth Flow
 
 Files:
-- `src/server/routes/auth/route.ts`
+- `src/server/native-api-routes.ts`
 - `lib/auth.ts`
 - `lib/db.ts`
 - `lib/security.ts`
@@ -34,7 +34,7 @@ Why it is structured this way:
 ## App Load Flow
 
 Files:
-- `src/server/routes/load/route.ts`
+- `src/server/native-api-routes.ts`
 - `lib/auth.ts`
 - `lib/db.ts`
 
@@ -57,7 +57,7 @@ state without a separate migration-like setup request.
 Files:
 - `lib/auth.ts`
 - `lib/security.ts`
-- any `src/server/routes/**` route
+- any protected `src/server/*-routes.ts` route
 
 Steps:
 
@@ -75,7 +75,7 @@ Why both cookie and DB check exist:
 ## Duplicate Request Flow
 
 Files:
-- `src/server/routes/bc/duplicate/route.ts`
+- `src/server/duplicator-workflow-routes.ts`
 - `lib/services/bigcommerce-content.ts`
 - `lib/services/duplication.ts`
 - `lib/db.ts`
@@ -117,8 +117,7 @@ Failure path:
 ## Restore Flow
 
 Files:
-- `src/server/routes/restore/route.ts`
-- `src/server/routes/restore/[id]/apply/route.ts`
+- `src/server/duplicator-workflow-routes.ts`
 - `lib/db.ts`
 - `lib/services/bigcommerce-content.ts`
 
@@ -144,7 +143,7 @@ Apply flow:
 ### Export
 
 Files:
-- `src/server/routes/layouts/export/route.ts`
+- `src/server/duplicator-workflow-routes.ts`
 - `lib/services/bigcommerce-content.ts`
 - `lib/services/duplication.ts`
 
@@ -158,7 +157,7 @@ Steps:
 ### Import
 
 Files:
-- `src/server/routes/layouts/import/route.ts`
+- `src/server/duplicator-workflow-routes.ts`
 
 Steps:
 
@@ -171,7 +170,8 @@ Steps:
 ## Billing Change Flow
 
 Files:
-- `src/server/routes/billing/*.ts`
+- `src/server/billing-routes.ts`
+- `packages/billing-routes/src/index.ts`
 - `lib/services/billing/*.ts`
 - `lib/db.ts`
 

@@ -48,6 +48,8 @@ This reduces runtime infrastructure pressure. The major engineering priorities a
 - Strong security boundaries
 - Consistent UI/UX across all apps
 - Easy deployment and future separation
+- Day-one readiness for support, legal/privacy, release management, Marketplace review,
+  observability, disaster recovery, and enterprise-readiness hooks
 
 ---
 
@@ -71,7 +73,7 @@ arcanepillar.com
 ├── Platform API
 │   ├── Hono + TypeScript
 │   ├── Railway Node service
-│   ├── Prisma ORM
+│   ├── Drizzle ORM
 │   ├── Shared Railway Postgres database
 │   └── Gateway for installs, billing, subscriptions, promos, trials, and shared store data
 │
@@ -184,12 +186,11 @@ apps/widget-provider imports apps/store-locator/lib/something
 | Marketing website                | Cloudflare Workers/OpenNext | Fast, globally cached, supports Next.js SSR/ISR content routes |
 | Payload CMS                      | Railway                    | Better Node/Payload/Postgres fit                              |
 | Platform API                     | Railway                    | Shared DB access, billing, installs, secure backend logic     |
-| Simple BigCommerce embedded apps | Cloudflare Workers / Pages | Low traffic, cheap, fast, D1-compatible                       |
-| Complex BigCommerce apps         | Railway                    | Better for Postgres, background jobs, heavy logic             |
+| BigCommerce embedded apps        | Cloudflare Workers         | Cheap runtime, global edge, cookieless embedded-app fit       |
 | Media/assets                     | Cloudflare R2              | Cheap object storage, CDN-friendly                            |
 | Shared platform DB               | Railway Postgres           | Strong relational data for billing/install/subscription logic |
-| Simple app DBs                   | Cloudflare D1              | Good for simple Cloudflare-hosted app data                    |
-| Complex app DBs                  | Railway Postgres           | Better for heavy relational workloads                         |
+| Initial app DBs                  | Railway Postgres via Hyperdrive | Low-cost Postgres with portability to Neon               |
+| Later app DBs                    | Neon Postgres via Hyperdrive | Stronger isolation, branching, restore, and scale        |
 
 ---
 
@@ -350,7 +351,7 @@ Recommended stack:
 
 - Hono
 - TypeScript
-- Prisma
+- Drizzle
 - Railway Postgres
 - Zod validation
 - Pino logging
@@ -458,8 +459,9 @@ apps/platform-api/
 │   │   ├── internal-auth.middleware.ts
 │   │   └── error.middleware.ts
 │   ├── db/
-│   │   ├── prisma.ts
-│   │   └── schema.prisma
+│   │   ├── db.ts
+│   │   ├── schema.ts
+│   │   └── migrations/
 │   ├── validators/
 │   └── utils/
 └── package.json
@@ -638,25 +640,25 @@ This keeps apps easier to scale, debug, sell, migrate, or split later.
 
 ### App DB choices
 
-Use Cloudflare D1 when:
+Use Postgres for embedded BigCommerce apps by default.
 
-- App is simple
-- App is Cloudflare-hosted
-- Data is relatively small
-- Data is mostly admin/configuration data
-- Few writes compared to reads
+Initial provider:
 
-Use Railway Postgres when:
+- Railway Postgres through Cloudflare Hyperdrive.
 
-- App has complex relational data
-- App requires heavier writes
-- App has background jobs
-- App has complex reporting
-- App has important transactional workflows
+Later provider:
+
+- Neon Postgres through Cloudflare Hyperdrive, app-by-app when traffic, recovery, isolation, or
+  branching needs justify it.
+
+Use Cloudflare D1 only for lightweight website or utility state that does not contain billing,
+jobs, audit, outbox, restore points, support repair history, or durable merchant workflow data.
 
 ### Example: Widgets App DB
 
-Widgets App is a good candidate for Cloudflare + D1 if storefront runtime calls are avoided.
+Widgets App should follow the same Cloudflare Workers + Hyperdrive + Postgres pattern as other
+embedded apps if it stores merchant configuration, placement history, billing state, jobs, or
+support diagnostics.
 
 ```txt
 widget_templates
@@ -1180,9 +1182,9 @@ Use Cloudflare for:
 - CDN
 - Cache Rules
 - Website hosting
-- Lightweight app hosting
+- Embedded app hosting
 - R2 media/assets
-- D1 for lightweight app databases
+- Hyperdrive for app Postgres access
 - Turnstile for forms
 - Web Analytics
 - Optional KV for short-lived cached app metadata
@@ -1207,22 +1209,14 @@ arcane-backups
 - private backups only
 ```
 
-### D1 usage
+### App database access
 
-Use D1 for:
+Use Cloudflare Workers + Hyperdrive for embedded app runtime database access. The initial app
+database provider is Railway Postgres. Successful or higher-risk apps can migrate app-by-app to
+Neon Postgres later.
 
-- Simple Cloudflare-hosted app data
-- Website forms if simple
-- Lightweight app settings/config
-- Low-volume records
-
-Avoid D1 for:
-
-- Shared billing/subscription truth
-- Complex app data
-- Heavy analytics
-- High-write logs
-- Large relational workloads
+Use D1 only for lightweight website or utility data that does not require billing state, jobs,
+audit history, outbox delivery, restore points, or complex relational workflows.
 
 ---
 
@@ -1237,7 +1231,7 @@ Arcane & Pillar Railway Project
 │   └── Payload CMS
 │
 ├── platform-api
-│   └── Hono + Prisma
+│   └── Hono + Drizzle
 │
 ├── platform-postgres
 │   └── Shared Platform DB
@@ -1245,10 +1239,10 @@ Arcane & Pillar Railway Project
 ├── cms-postgres
 │   └── Payload CMS DB
 │
-└── app-specific services later
-    ├── shipping-rates
-    ├── inventory-sync
-    └── app workers if needed
+└── app-specific Postgres databases initially
+    ├── duplicator-postgres
+    ├── widgets-postgres
+    └── future app Postgres databases
 ```
 
 Keep Railway lean early:
@@ -1258,6 +1252,8 @@ Keep Railway lean early:
 - Do not run analytics services early
 - Keep logs useful but not noisy
 - Store media in R2, not Railway disk
+- Use Railway Postgres as the initial app DB provider, not the app runtime host for new embedded
+  apps
 
 ---
 
@@ -1369,9 +1365,11 @@ Use versioned filenames for long-lived assets.
 ### Cloudflare cost controls
 
 - Host website on Cloudflare
+- Host embedded BigCommerce apps on Cloudflare Workers
 - Cache public pages aggressively
 - Use R2 for media instead of Railway disk
-- Use D1 only for lightweight data
+- Use Hyperdrive to reach app Postgres from Workers
+- Use D1 only for lightweight website or utility data
 - Use WebP/AVIF images
 - Avoid videos in R2 early unless necessary
 - Avoid unnecessary Worker invocations
@@ -1379,8 +1377,9 @@ Use versioned filenames for long-lived assets.
 
 ### Railway cost controls
 
-- Use Railway for CMS, Platform API, and complex apps only
+- Use Railway for CMS, Platform API, and initial app Postgres databases
 - Keep public website off Railway
+- Keep new embedded app runtimes off Railway unless a Node-only dependency is explicitly approved
 - Cache CMS public content through Cloudflare
 - Cache Platform public GET endpoints where safe
 - Use one shared Platform DB initially
@@ -1511,7 +1510,12 @@ PLATFORM_API_URL
 PLATFORM_API_TOKEN
 BIGCOMMERCE_CLIENT_ID
 BIGCOMMERCE_CLIENT_SECRET
-APP_DATABASE_URL or D1 binding vars
+HYPERDRIVE binding vars
+DATABASE_URL or DIRECT_DATABASE_URL for migrations/admin scripts only
+R2 bucket binding vars
+DATABASE_PROVIDER=railway|neon
+DATABASE_RUNTIME=hyperdrive
+OBJECT_STORAGE_PROVIDER=r2
 ```
 
 ---
@@ -1559,7 +1563,7 @@ All AI/codegen tools working in this repository must follow these rules:
 12. Use app-specific DBs for app-specific data.
 13. Scope all store data by verified `platform + store_hash + app_id + channel_id` where relevant.
 14. Avoid storefront runtime dependency on app infrastructure unless explicitly required.
-15. Prefer Cloudflare for read-heavy/simple apps and Railway for complex backend apps.
+15. Prefer Cloudflare Workers + Hyperdrive + Postgres for embedded BigCommerce app runtimes.
 16. Add caching headers to safe public GET routes.
 17. Never cache private store-specific responses unless a safe cache key is explicitly implemented.
 18. Encrypt platform access tokens.
@@ -1575,19 +1579,23 @@ All AI/codegen tools working in this repository must follow these rules:
 2. Create shared packages: ui, types, content-client, platform-client
 3. Create website app on Cloudflare
 4. Create Payload CMS app on Railway
-5. Create Platform API on Railway using Hono + Prisma
+5. Create Platform API on Railway using Hono + Drizzle
 6. Create shared Platform DB on Railway Postgres
 7. Add BigCommerce app lifecycle models to Platform DB
 8. Add CMS app-content endpoint
 9. Add Platform API public/app/internal route groups
 10. Add R2 media storage
 11. Add Cloudflare caching rules
-12. Build Widget Provider as first BigCommerce app
+12. Build Duplicator/Widget Provider as first Cloudflare Workers + Hyperdrive + Railway Postgres
+    BigCommerce app
 13. Add reusable BigCommerce auth package
 14. Add reusable billing package
 15. Add app-shell shared layout
 16. Add targeted promo/banner logic
-17. Add deployment runbook
+17. Add day-one readiness templates and validation for QA, support, legal/privacy, security
+    questionnaire, Marketplace reviewer package, release management, disaster recovery, and
+    enterprise posture
+18. Add deployment runbook
 ```
 
 ---
@@ -1600,8 +1608,8 @@ Use this decision rule:
 Read-heavy public website/content → Cloudflare
 CMS/admin content management → Railway + Payload + Postgres
 Shared billing/install/subscription logic → Railway Platform API + Postgres
-Simple BigCommerce admin apps → Cloudflare + D1 + Platform API
-Complex BigCommerce backend apps → Railway + Postgres + Platform API
+Embedded BigCommerce admin apps → Cloudflare Workers + Hyperdrive + Railway Postgres + R2
+Successful/high-risk app DBs later → Neon Postgres, app-by-app
 Media/assets/backups → Cloudflare R2
 Reusable app foundations → packages/*
 ```

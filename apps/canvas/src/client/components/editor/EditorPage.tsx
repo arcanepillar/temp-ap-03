@@ -6,7 +6,7 @@
  *   ┌─────────────────────────────────────────────────────┐
  *   │  Toolbar (save, device toggle, undo/redo, back)      │
  *   ├──────────────┬──────────────────────────┬────────────┤
- *   │ BlockPanel   │  GrapesJS editor canvas  │ StylePanel │
+ *   │ BlockPanel   │  GrapesJS editor canvas  │ RightSidebar │
  *   │  (left)      │                          │  (right)   │
  *   └──────────────┴──────────────────────────┴────────────┘
  *
@@ -1119,7 +1119,6 @@ export function EditorPage({ pageId, channelId }: EditorPageProps) {
                     <RightSidebar
                         editor={grapesEditor}
                         selectedComponent={selectedComponent}
-                        tier={tier}
                         designTokens={settings?.designTokens ?? null}
                     />
                 </div>

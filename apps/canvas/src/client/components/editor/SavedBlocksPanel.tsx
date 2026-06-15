@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Editor as GrapesEditor, Block } from 'grapesjs';
 import { Bookmark, Loader2, Trash2 } from 'lucide-react';
 import { useConfirmDialog } from './ConfirmDialog';
+import { startBlockDrag } from './block-drag';
 
 interface SavedBlocksPanelProps {
     editor: GrapesEditor | null;
@@ -92,22 +93,14 @@ export function SavedBlocksPanel({ editor, customBlockVersion = 0 }: SavedBlocks
         }
     }
 
+    /**
+     * Starts a GrapesJS block drag using the native Blocks.startDrag API.
+     * GrapesJS 0.22 wires the full sorter lifecycle from this call — no synthetic
+     * event forwarding to hidden DOM nodes needed.
+     */
     function startDrag(e: React.MouseEvent, block: Block) {
         if (e.button !== 0) return;
-        const blockId = String(block.get('id') ?? '');
-        if (!blockId) return;
-        // Saved blocks are also rendered in #canvas-block-panel by GrapesJS.
-        const target = document.querySelector<HTMLElement>(
-            `#canvas-block-panel [data-gjs-block-id="${CSS.escape(blockId)}"]`,
-        );
-        if (!target) return;
-        target.dispatchEvent(new MouseEvent('mousedown', {
-            bubbles: true,
-            cancelable: true,
-            clientX: e.clientX,
-            clientY: e.clientY,
-            button: 0,
-        }));
+        startBlockDrag(editor!, block, e.nativeEvent);
     }
 
     return (

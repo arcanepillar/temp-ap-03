@@ -12,6 +12,7 @@ widget content within the selected channel.
 - [data-model.md](./data-model.md) — Prisma models and shared domain types
 - [api-surface.md](./api-surface.md) — route inventory and responsibilities
 - [live-billing-sandbox-checklist.md](./live-billing-sandbox-checklist.md) — QA scenarios for billing lifecycle
+- [rebuild/index.md](./rebuild/index.md) — detailed rebuild guide for moving or recreating the app without copy-paste
 - [backlog.md](./backlog.md) — actionable open work
 - [known-gaps.md](./known-gaps.md) — current limitations in production code
 - [deep-dive/index.md](./deep-dive/index.md) — code-level implementation explanations, module walkthrough, and Mermaid diagrams

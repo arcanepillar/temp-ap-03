@@ -2,14 +2,15 @@
 
 - Scope: `workspace-shared`
 - Status: `active`
-- Last reviewed: `2026-04-20`
+- Last reviewed: `2026-06-13`
 
 ## Non-Negotiable Rules
 
 - Reuse documented patterns before inventing new ones.
 - Do not expose BigCommerce access tokens to the client.
 - Do not bypass authenticated server routes for BigCommerce writes.
-- Do not use `middleware.ts` for embedded entry gating in the Next.js default stack; use `proxy.ts`.
+- Do not use `middleware.ts` for embedded entry gating in Next.js apps; use `proxy.ts`.
+- In Hono/Vite apps, keep embedded HTML entry gating in the Hono server.
 - Keep billing, auth, webhook, and entitlement checks server-side.
 - Update shared docs when reusable behavior changes.
 - Update app-local docs when app-specific behavior changes.

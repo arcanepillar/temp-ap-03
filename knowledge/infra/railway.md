@@ -1,14 +1,17 @@
 # Railway Setup
 
-Railway hosts all backend services in this monorepo: the Payload CMS and the BigCommerce apps (duplicator, widgets). Each deploys as a separate Railway service connected to its own Postgres database.
+Railway hosts the Payload CMS, Platform API, and the initial Postgres databases for embedded
+BigCommerce apps. New embedded app runtimes should deploy to Cloudflare Workers and connect to
+Railway Postgres through Cloudflare Hyperdrive. Successful apps can later move their database from
+Railway Postgres to Neon Postgres without changing the Worker runtime shape.
 
 ## Services Overview
 
-| Service | Root directory | Framework | Postgres |
+| Service | Root directory | Runtime | Postgres |
 |---------|---------------|-----------|---------|
-| `cms` | `apps/cms` | Next.js + Payload | Railway plugin (auto-injected) |
-| `duplicator` | `apps/duplicator` | Next.js | Railway plugin (auto-injected) |
-| `widgets` | `apps/widgets` | Next.js | Railway plugin (auto-injected) |
+| `cms` | `apps/cms` | Railway Node / Payload | Railway plugin (auto-injected) |
+| `platform-api` | `apps/platform-api` | Railway Node / Hono | Railway plugin |
+| embedded app DBs | n/a | Cloudflare Workers runtime uses Hyperdrive | Railway Postgres initially |
 
 ---
 
@@ -70,41 +73,49 @@ A `Dockerfile` exists at `apps/cms/Dockerfile`. Railway will prefer it over nixp
 
 ---
 
-## apps/duplicator and apps/widgets (BigCommerce Apps)
+## Embedded BigCommerce App Databases
 
-Both BC apps deploy to Railway in the same way. Key differences from the CMS service:
+New embedded BigCommerce apps should not deploy their runtime to Railway by default. The app
+runtime deploys to Cloudflare Workers. Railway provides the initial Postgres database.
 
-- **No Dockerfile** — Railway uses nixpacks to build Next.js automatically.
-- **Prisma** (not Payload) manages the schema. Migrations run as part of the build step.
-- The app is a BigCommerce embedded app — it must be registered in the BC Developer Portal with the correct OAuth callback URLs pointing to the Railway domain.
+Key rules:
+
+- **Cloudflare Worker runtime** owns Hono routes and Vite SPA serving.
+- **Hyperdrive** connects the Worker to Railway Postgres at runtime.
+- **Drizzle** manages schema and SQL migrations through a direct Railway database URL outside
+  Hyperdrive.
+- **R2** stores large app artifacts such as restore snapshots, exports, job artifacts, and debug
+  bundles.
+- **Neon Postgres** is the later migration target for apps that need stronger isolation or scaling.
 
 ### Initial Setup
 
-1. Add a new Railway service within the project.
-2. Add a **PostgreSQL** plugin to the service — Railway auto-injects `DATABASE_URL`.
-3. Set **Root Directory** to `apps/duplicator` (or `apps/widgets`).
-4. Set **Build Command** to run migrations then build:
-
-```
-pnpm prisma migrate deploy && pnpm build
-```
-
-Or add a `build` script in the app's `package.json` that runs migrate before `next build`.
-
-5. Set **Start Command** to `pnpm start`.
+1. Add a Railway **PostgreSQL** database for the app.
+2. Create a dedicated database/user/schema for the app if sharing a cluster early.
+3. Copy the direct database URL into the migration/admin environment as `DATABASE_URL` or
+   `DIRECT_DATABASE_URL`.
+4. Create a Cloudflare Hyperdrive configuration pointing to the Railway database.
+5. Bind Hyperdrive to the app Worker.
+6. Run Drizzle migrations from CI/local/admin tooling using the direct Railway database URL, not
+   through Hyperdrive.
 
 ### Environment Variables
 
-Copy the `.env.example` from the app and set all required values in the Railway dashboard.
+Copy the `.env.example` from the app and set direct migration/admin variables where migrations run.
+Runtime variables and bindings live in Cloudflare.
 
 Core variables every BC app needs:
 
 ```
-DATABASE_URL                  # auto-injected by Railway Postgres plugin
+DATABASE_URL                  # direct Railway Postgres URL for migrations/admin scripts
+DIRECT_DATABASE_URL           # optional direct URL when distinct from DATABASE_URL
+DATABASE_PROVIDER=railway
+DATABASE_RUNTIME=hyperdrive
+OBJECT_STORAGE_PROVIDER=r2
 BC_CLIENT_ID                  # from BC Developer Portal
 BC_CLIENT_SECRET              # from BC Developer Portal
 BC_APP_ID                     # numeric app ID from BC Developer Portal
-NEXT_PUBLIC_APP_URL           # https://your-app.up.railway.app (no trailing slash)
+APP_URL                       # https://your-worker-domain.example.com (no trailing slash)
 JWT_SECRET                    # random 32-char string for session signing
 ```
 
@@ -115,39 +126,45 @@ BC_APPLICATION_ID             # same as BC_APP_ID (numeric)
 BC_UNIFIED_BILLING_API_URL    # https://api.bigcommerce.com (prod)
 ```
 
-### Prisma Migrations
+### Drizzle Migrations
 
-Prisma runs `migrate deploy` (not `migrate dev`) in production — applies pending migrations without prompting.
+Drizzle migrations should be generated as SQL files and committed to git. Production migration jobs
+apply pending migrations through a direct Railway or Neon Postgres URL. Do not run migrations
+through Hyperdrive.
 
 ```bash
-# Locally, create a migration after editing schema.prisma:
-pnpm --filter duplicator prisma migrate dev --name <migration-name>
+# Locally, generate a migration after editing src/db/schema.ts:
+pnpm --filter duplicator drizzle-kit generate
 
-# Verify the migration applies cleanly against Railway Postgres:
-railway run --service duplicator pnpm prisma migrate deploy
+# Verify the migration applies cleanly against Railway Postgres using a direct URL:
+DATABASE_URL=<railway-direct-url> pnpm --filter duplicator drizzle-kit migrate
 ```
 
 ### BigCommerce OAuth Callback URLs
 
-After Railway assigns a domain, update the app in the BC Developer Portal:
+After Cloudflare assigns the Worker route/custom domain, update the app in the BC Developer Portal:
 
 | Callback | Value |
 |----------|-------|
-| Auth Callback URL | `https://<railway-domain>/api/auth` |
-| Load Callback URL | `https://<railway-domain>/api/load` |
-| Uninstall Callback URL | `https://<railway-domain>/api/uninstall` |
+| Auth Callback URL | `https://<worker-domain>/api/auth` |
+| Load Callback URL | `https://<worker-domain>/api/load` |
+| Uninstall Callback URL | `https://<worker-domain>/api/uninstall` |
 
 ### Custom Domain
 
-1. In Railway service → Settings → Domains, add your domain.
-2. Add a CNAME DNS record pointing to the Railway-provided hostname.
-3. Update `NEXT_PUBLIC_APP_URL` (and `BC_APP_URL` if used) to the new domain.
-4. Update OAuth callback URLs in the BC Developer Portal.
+Embedded app custom domains are managed in Cloudflare, not Railway. Railway has no public app
+domain for new Worker-hosted embedded apps.
+
+1. Attach the Worker route/custom domain in Cloudflare.
+2. Update `APP_URL` and any public app URL variables in Cloudflare.
+3. Update OAuth callback URLs in the BC Developer Portal.
 
 ---
 
 ## Logs & Monitoring
 
-- View logs: Railway dashboard → service → Logs tab.
-- Deploy history and rollbacks: Deployments tab.
+- View CMS/Platform API logs: Railway dashboard → service → Logs tab.
+- View Worker app logs: Cloudflare Workers logs, Logpush, or the configured log backend.
+- Deploy history and rollbacks for CMS/Platform API: Railway Deployments tab.
+- Deploy history and rollbacks for embedded apps: Cloudflare Workers deployments.
 - Postgres: use the Railway Postgres plugin viewer or `railway connect postgres --service <name>`.

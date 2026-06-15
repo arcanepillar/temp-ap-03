@@ -11,9 +11,10 @@
  *
  * Styling uses --editor-* CSS variables from globals.css for consistent theming.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Editor as GrapesEditor, Block } from 'grapesjs';
 import { Lock, LayoutTemplate, Plus, RefreshCcw, X } from 'lucide-react';
+import { getNormalizedBlockContent, startBlockDrag } from './block-drag';
 
 interface BlockPanelProps {
     editor: GrapesEditor | null;
@@ -59,30 +60,6 @@ export function BlockPanel({ editor, tier, customBlockVersion: _customBlockVersi
     const [openCategories, setOpenCategories] = useState<Set<string>>(new Set(CATEGORY_ORDER));
     const [pendingTemplate, setPendingTemplate] = useState<Block | null>(null);
 
-    // After the native block panel renders into #canvas-block-panel, tag each
-    // .gjs-block element with the corresponding block ID so we can find it by ID
-    // when forwarding mousedown events.
-    useEffect(() => {
-        if (!editor) return;
-        function tagNativeBlocks() {
-            const container = document.getElementById('canvas-block-panel');
-            if (!container) return;
-            const nativeEls = container.querySelectorAll<HTMLElement>('.gjs-block');
-            const allBlocks = editor!.Blocks.getAll().models as Block[];
-            nativeEls.forEach((el, i) => {
-                const block = allBlocks[i];
-                if (block) el.setAttribute('data-gjs-block-id', String(block.get('id')));
-            });
-        }
-        // Tag after initial render and whenever blocks change.
-        editor.on('block:add block:remove', tagNativeBlocks);
-        // Small delay to let GrapesJS finish rendering postRender.
-        const t = setTimeout(tagNativeBlocks, 100);
-        return () => {
-            clearTimeout(t);
-            editor.off('block:add block:remove', tagNativeBlocks);
-        };
-    }, [editor]);
 
     if (!editor) {
         return (
@@ -133,28 +110,14 @@ export function BlockPanel({ editor, tier, customBlockVersion: _customBlockVersi
     }
 
     /**
-     * Forwards the mousedown to the native hidden GrapesJS block element.
-     *
-     * GrapesJS renders its own .gjs-block elements into #canvas-block-panel (hidden).
-     * Each native element has the full mousedown → sorter.startSort → mouseup →
-     * sorter.endDrag lifecycle wired by GrapesJS. We dispatch a real MouseEvent on
-     * the native element so GrapesJS handles all drag mechanics itself.
+     * Starts a GrapesJS block drag using the native Blocks.startDrag API.
+     * This is the correct approach in GrapesJS 0.22 — it wires the full
+     * sorter lifecycle (drag start → canvas hover → drop) without needing
+     * to forward synthetic events to hidden DOM nodes.
      */
     function startDrag(e: React.MouseEvent, block: Block) {
         if (e.button !== 0) return;
-        const blockId = String(block.get('id') ?? '');
-        if (!blockId) return;
-        const target = document.querySelector<HTMLElement>(
-            `#canvas-block-panel [data-gjs-block-id="${CSS.escape(blockId)}"]`,
-        );
-        if (!target) return;
-        target.dispatchEvent(new MouseEvent('mousedown', {
-            bubbles: true,
-            cancelable: true,
-            clientX: e.clientX,
-            clientY: e.clientY,
-            button: 0,
-        }));
+        startBlockDrag(editor!, block, e.nativeEvent);
     }
 
     function isTemplateBlock(block: Block): boolean {
@@ -164,7 +127,7 @@ export function BlockPanel({ editor, tier, customBlockVersion: _customBlockVersi
     }
 
     function getBlockContent(block: Block): Parameters<GrapesEditor['setComponents']>[0] {
-        return block.get('content') as Parameters<GrapesEditor['setComponents']>[0];
+        return getNormalizedBlockContent(block) as Parameters<GrapesEditor['setComponents']>[0];
     }
 
     function replacePageWithTemplate(block: Block) {

@@ -1,0 +1,17 @@
+declare module 'grapesjs-blocks-basic';
+declare module 'grapesjs-blocks-flexbox';
+declare module 'grapesjs-component-countdown';
+declare module 'grapesjs-custom-code';
+declare module 'grapesjs-float';
+declare module 'grapesjs-lory-slider';
+declare module 'grapesjs-plugin-ckeditor';
+declare module 'grapesjs-plugin-forms';
+declare module 'grapesjs-preset-webpage';
+declare module 'grapesjs-style-bg';
+declare module 'grapesjs-style-filter';
+declare module 'grapesjs-style-gradient';
+declare module 'grapesjs-tabs';
+declare module 'grapesjs-tooltip';
+declare module 'grapesjs-touch';
+declare module 'grapesjs-tui-image-editor';
+declare module 'grapesjs-typed';

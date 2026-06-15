@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Store-scoped install state for Canvas V2. Tokens are encrypted before being
+/// persisted and cleared on uninstall while the store row survives.
+model Store {
+  id            Int             @id @default(autoincrement())
+  storeHash     String          @unique @db.VarChar(10)
+  accessToken   String?
+  adminId       Int?
+  scope         String?
+  uninstalledAt DateTime?
+  plan          Plan?
+  projects      CanvasProject[]
+  customBlocks  CanvasCustomBlock[]
+  widgetMappings CanvasWidgetMapping[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+/// Billing and entitlement state. Editor access is never gated here; only
+/// target creation/publish quotas read these values.
+model Plan {
+  id               Int      @id @default(autoincrement())
+  storeHash        String   @unique @db.VarChar(10)
+  store            Store    @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+  tier             String   @default("free")
+  billingStatus    String   @default("active")
+  subscriptionId   String?
+  currentPeriodEnd DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+/// Generic Canvas project metadata for pages, products, categories, blog posts,
+/// and BigCommerce widgets. Canonical GrapesJS project JSON lives in R2.
+model CanvasProject {
+  id                      Int              @id @default(autoincrement())
+  storeHash               String           @db.VarChar(10)
+  store                   Store            @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+  channelId               Int
+  targetKind              String
+  targetRef               String
+  projectId               String           @unique @default(cuid())
+  currentRevision         Int              @default(1)
+  r2Key                   String
+  checksum                String
+  status                  String           @default("draft")
+  scopeMode               String           @default("channel")
+  lastPublishedAt         DateTime?
+  latestQualityReportJson Json?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  revisions               CanvasRevision[]
+
+  @@unique([storeHash, channelId, targetKind, targetRef])
+  @@index([storeHash, channelId, targetKind])
+}
+
+/// Immutable revision index. R2 owns the JSON payload.
+model CanvasRevision {
+  id          Int           @id @default(autoincrement())
+  projectId   String
+  project     CanvasProject @relation(fields: [projectId], references: [projectId], onDelete: Cascade)
+  revision    Int
+  r2Key       String
+  publishedAt DateTime      @default(now())
+  note        String?
+
+  @@unique([projectId, revision])
+  @@index([projectId, publishedAt])
+}
+
+/// Merchant-saved reusable block metadata. Block JSON lives in R2.
+model CanvasCustomBlock {
+  id        Int      @id @default(autoincrement())
+  storeHash String   @db.VarChar(10)
+  store     Store    @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+  name      String
+  thumbnail String?
+  r2Key     String
+  createdAt DateTime @default(now())
+
+  @@index([storeHash])
+}
+
+/// Local mapping for BigCommerce widget resources created by Canvas V2.
+model CanvasWidgetMapping {
+  id                 Int      @id @default(autoincrement())
+  storeHash          String   @db.VarChar(10)
+  store              Store    @relation(fields: [storeHash], references: [storeHash], onDelete: Cascade)
+  channelId          Int
+  targetRef          String
+  templateUuid       String?
+  configurationUuid  String?
+  placementUuid      String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([storeHash, channelId, targetRef])
+  @@index([storeHash, channelId])
+}
+
+/// Join table for BC users authorized in a store.
+model StoreUser {
+  id        Int     @id @default(autoincrement())
+  userId    Int
+  storeHash String  @db.VarChar(10)
+  isAdmin   Boolean @default(false)
+
+  @@unique([userId, storeHash])
+}

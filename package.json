@@ -5,6 +5,18 @@
   "pnpm": {
     "overrides": {
       "@opentelemetry/api": "^1.9.1"
+    },
+    "packageExtensions": {
+      "@grapesjs/react@2.0.0": {
+        "peerDependencies": {
+          "grapesjs": ">=0.22.5 <=0.23.1"
+        }
+      }
+    },
+    "peerDependencyRules": {
+      "allowedVersions": {
+        "@grapesjs/react>grapesjs": "0.23.1"
+      }
     }
   },
   "scripts": {
@@ -29,6 +41,15 @@
     "build:canvas": "pnpm --filter @arcane/canvas build",
     "test:canvas": "pnpm --filter @arcane/canvas test",
     "typecheck:canvas": "pnpm --filter @arcane/canvas typecheck",
+    "dev:canvas-v2": "pnpm --filter @arcane/canvas-v2 dev",
+    "build:canvas-v2": "pnpm --filter @arcane/canvas-v2 build",
+    "test:canvas-v2": "pnpm --filter @arcane/canvas-v2 test",
+    "test:canvas-v2:e2e": "pnpm --filter @arcane/canvas-v2 test:e2e",
+    "test:canvas-v2:e2e:live": "pnpm --filter @arcane/canvas-v2 test:e2e:live",
+    "test:canvas-v2:plugins": "pnpm --filter @arcane/canvas-editor test:plugins",
+    "test:canvas-v2:smoke": "pnpm --filter @arcane/canvas-v2 test:smoke",
+    "typecheck:canvas-v2": "pnpm --filter @arcane/canvas-v2 typecheck",
+    "live-readiness:canvas-v2": "pnpm --filter @arcane/canvas-v2 live-readiness",
     "dev:platform-api": "pnpm --filter @arcane/platform-api dev",
     "build:platform-api": "pnpm --filter @arcane/platform-api build",
     "db:platform-api:generate": "pnpm --filter @arcane/platform-db db:generate",

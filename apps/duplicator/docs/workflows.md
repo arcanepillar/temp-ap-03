@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-04-19`
-- Canonical sources: `src/server/routes/bc/duplicate/route.ts`, `lib/services/duplication.ts`, `lib/services/destination-draft.ts`, `types/duplication.ts`
+- Last reviewed: `2026-06-13`
+- Canonical sources: `src/server/duplicator-workflow-routes.ts`, `lib/services/duplication.ts`, `lib/services/destination-draft.ts`, `types/duplication.ts`
 
 ## Full Copy Workflow
 

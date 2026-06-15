@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-05-16`
-- Canonical sources: `src/server/routes/**`, `src/server/session.ts`, `lib/auth.ts`, `lib/db.ts`, `lib/security.ts`
+- Last reviewed: `2026-06-13`
+- Canonical sources: `src/server/*-routes.ts`, `lib/auth.ts`, `lib/db.ts`, `lib/security.ts`, `@arcane/embed`, `@arcane/bigcommerce-auth`
 
 ## Summary
 

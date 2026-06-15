@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-05-16`
-- Canonical sources: `src/server/routes/**`
+- Last reviewed: `2026-06-13`
+- Canonical sources: `src/server/native-api-routes.ts`, `src/server/bigcommerce-content-routes.ts`, `src/server/duplicator-workflow-routes.ts`, `src/server/billing-routes.ts`, `src/server/internal-routes.ts`
 
 ## Auth And Session
 

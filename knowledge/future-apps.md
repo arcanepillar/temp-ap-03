@@ -2,7 +2,7 @@
 
 - Scope: `workspace-shared`
 - Status: `active`
-- Last reviewed: `2026-05-06`
+- Last reviewed: `2026-06-14`
 
 Sorted lowest → highest difficulty. Each entry is a self-contained build prompt. Read `knowledge/architecture.md` and `knowledge/bootstrap/new-bigcommerce-app.md` before starting any app.
 
@@ -10,32 +10,64 @@ Sorted lowest → highest difficulty. Each entry is a self-contained build promp
 
 ## Monorepo Standard Pattern
 
+Current default for new embedded BigCommerce apps:
+
+```txt
+Cloudflare Workers
+  -> Hono API runtime and Vite SPA assets
+  -> Cloudflare Hyperdrive
+      -> Railway Postgres initially
+      -> Neon Postgres later, app-by-app
+  -> Cloudflare R2 for large artifacts
+```
+
+Older prompts in this file may mention Cloudflare D1 for very small utility apps. Treat those as
+historical cost-sketches unless a task explicitly re-approves D1. New apps with billing, jobs,
+audit, restore points, outbox delivery, admin repair, or durable merchant settings should use
+Postgres through Hyperdrive.
+
+Older prompts may also include legacy ORM model blocks. Treat those as data-model sketches,
+not implementation syntax. New apps should translate those model ideas into Drizzle table schemas,
+generated SQL migrations, and repository/service modules.
+
 All apps live at `apps/[name]/` and share the same base structure:
 
 ```
 apps/[name]/
   CLAUDE.md
   AGENTS.md
-  proxy.ts                        # embed gating — not middleware.ts
-  app/layout.tsx
-  app/page.tsx
-  app/api/auth/route.ts           # BC OAuth callback
-  app/api/load/route.ts           # embed load
-  app/api/uninstall/route.ts
+  arcane.app.config.ts
+  wrangler.jsonc
+  vite.config.ts
   context/session.tsx
+  src/server/app.ts               # Hono app factory
+  src/server/index.ts             # Worker entrypoint
+  src/server/native-api-routes.ts # auth/load/logout/uninstall/remove-user
+  src/client/main.tsx
+  src/client/App.tsx
   lib/auth.ts
   lib/security.ts
   lib/platform.ts
+  lib/db-runtime.ts               # Hyperdrive/Postgres runtime adapter
+  lib/storage.ts                  # R2 artifact helpers
   hooks/                          # SWR hooks
   types/                          # shared TS contracts
+  src/db/schema.ts                # Drizzle table schema
+  drizzle/                        # generated SQL migrations
   __tests__/                      # Vitest
   .env.example
   docs/overview.md
 ```
 
-**Railway apps** add: `lib/db.ts`, `lib/prisma.ts`, `prisma/schema.prisma`, `lib/generated/prisma/`
+**Runtime database access:** Cloudflare Hyperdrive to Railway Postgres initially.
 
-**Cloudflare apps** deviate: No Prisma. Use D1 via `c.env.DB.prepare(sql).bind(...).run()`. Add `wrangler.toml`. Use `@opennextjs/cloudflare` adapter. Add `lib/d1.ts` as a thin D1 query helper. Sessions still use JWT cookie — no change to auth pattern.
+**Database layer:** Drizzle schema and SQL migrations, with route handlers using repositories
+rather than raw table queries.
+
+**Later database provider:** Neon Postgres when the app needs better isolation, branching,
+recovery, or scale.
+
+**Object storage:** Cloudflare R2 for snapshots, exports, job artifacts, and debug bundles.
 
 Required env for all apps: `CLIENT_ID`, `CLIENT_SECRET`, `AUTH_CALLBACK`, `JWT_KEY`, `TOKEN_ENCRYPTION_KEY`
 
@@ -80,7 +112,9 @@ Steps are not stored in DB — they are derived live from BC API calls on each l
 - Steps that link outside the app (e.g. BC admin pages) open in `_parent` target to break out of the iframe.
 - If embedding this in another Arcane app, expose the checklist as a `<ChecklistPanel>` component in `@arcane/ui` rather than duplicating it.
 
-**Monorepo fit:** Perfect. CF deviation only — D1 instead of Prisma. Copy `lib/auth.ts` and `proxy.ts` from `apps/duplicator/` verbatim.
+**Monorepo fit:** Historical D1 sketch; default new build should use Workers + Hyperdrive +
+Postgres unless D1 is explicitly re-approved. Use shared auth/app-kit helpers rather than copying
+Duplicator wiring.
 
 **Start with:** `app/api/health/route.ts` — authenticated route that runs all BC API checks in parallel and returns a `{ steps: Record<string, boolean> }` payload.
 
@@ -125,7 +159,7 @@ CREATE TABLE schedules (
 - BC Script Manager allows only one script per `uuid`. Store the `script_uuid` returned by the POST in D1 to enable targeted DELETE on deactivation.
 - Bypass password check: hash with SHA-256, store hash in D1, compare via a `/api/bypass` route that sets a short-lived cookie.
 
-**Monorepo fit:** CF deviation — D1 + Cron Trigger instead of Prisma + Railway background service.
+**Monorepo fit:** Historical D1 sketch; default new build should use Hyperdrive + Postgres and Worker cron/queues unless D1 is explicitly re-approved.
 
 **Start with:** `lib/overlay-script.ts` — the injectable script string with interpolation helpers.
 
@@ -235,7 +269,7 @@ CREATE TABLE sitemap_config (
 - The generated sitemap is not stored — it is computed fresh each time and streamed as `Content-Type: application/xml`. Cache it at the CF edge for 1 hour using `Cache-Control: public, max-age=3600`.
 - Google Search Console ping: `GET https://www.google.com/ping?sitemap=<encoded-sitemap-url>`. Store the HTTP response code and timestamp in D1.
 
-**Monorepo fit:** CF deviation — D1 + optional Cron Trigger. No Prisma.
+**Monorepo fit:** Historical D1 sketch; default new build should use Hyperdrive + Postgres unless D1 is explicitly re-approved.
 
 **Start with:** `lib/sitemap-generator.ts` — function that accepts fetched BC resources + config and returns a valid XML sitemap string.
 
@@ -353,7 +387,7 @@ CREATE TABLE faq_items (
 - Rich text answers: use `@uiw/react-md-editor` (lightweight). Store as Markdown; the widget template renders as HTML via a tiny client-side MD parser embedded in the widget script.
 - Free tier limit: count FAQ items per `store_hash` in D1 before `INSERT`; return 402 if over limit.
 
-**Monorepo fit:** CF deviation — D1 instead of Prisma. Widget pattern identical to `apps/widgets/`.
+**Monorepo fit:** Historical D1 sketch; default new build should use Hyperdrive + Postgres unless D1 is explicitly re-approved. Widget pattern identical to `apps/widgets/`.
 
 **Start with:** `lib/services/faq.ts` — D1 CRUD helpers for categories and items.
 
@@ -399,7 +433,7 @@ CREATE TABLE minimum_rules (
 - Customer group detection in the storefront script: `fetch('/api/v2/customer/current.jwt')` then decode the JWT to extract `customer_group_id`. Compare against rules in priority order (most specific wins: channel+group > group > channel > global).
 - The script payload (`lib/enforcer-script.ts`) is interpolated with the serialised rules array at injection time so the storefront script is self-contained with no runtime call back to the app.
 
-**Monorepo fit:** CF deviation — D1 instead of Prisma. Script injection pattern same as `apps/maintenance/`.
+**Monorepo fit:** Historical D1 sketch; default new build should use Hyperdrive + Postgres unless D1 is explicitly re-approved. Script injection pattern same as `apps/maintenance/`.
 
 **Start with:** `lib/enforcer-script.ts` — self-contained IIFE that accepts a serialised rules config and enforces minimums at checkout.
 
@@ -442,7 +476,7 @@ CREATE TABLE timer_config (
 - The countdown timer renders as a fixed-position banner or inline element. Configurable via `data-*` attributes injected into the script at the time of the BC Script Manager POST.
 - The timer resets when the cart is emptied naturally (customer removes all items). Detect by listening to the BC Storefront `Cart` events (`cartItemAdded`, `cartUpdated`).
 
-**Monorepo fit:** CF deviation — D1 instead of Prisma. Script injection pattern identical to apps 2 and 9 above. Consider extracting a shared `lib/script-injector.ts` helper into `@arcane/ui` or a new `packages/bc-scripts/` package after building 2–3 script-injection apps.
+**Monorepo fit:** Historical D1 sketch; default new build should use Hyperdrive + Postgres unless D1 is explicitly re-approved. Script injection pattern identical to apps 2 and 9 above. Consider extracting a shared `lib/script-injector.ts` helper into `@arcane/ui` or a new `packages/bc-scripts/` package after building 2–3 script-injection apps.
 
 **Start with:** `lib/cart-timer-script.ts` — self-contained IIFE that reads `localStorage`, manages countdown state, and handles expiry flow.
 
@@ -492,7 +526,10 @@ CREATE TABLE banners (
 - The `active` field is managed by the Cron Trigger — do not use it as a manual toggle. Instead use a `manually_disabled` column for the toggle so schedule and manual state are separate.
 - Close button sets a `sessionStorage` key so the banner does not reappear during the same browser session.
 
-**Monorepo fit:** CF deviation — D1 + Cron Trigger. Script injection pattern same as apps 2, 9, 10. After building this app, extract a shared `packages/bc-script-injector/` package covering inject/remove/status.
+**Monorepo fit:** Historical D1 sketch; default new build should use Workers + Hyperdrive +
+Postgres unless D1 is explicitly re-approved. Script injection pattern same as apps 2, 9, 10. After
+building this app, extract a shared `packages/bc-script-injector/` package covering
+inject/remove/status.
 
 **Start with:** `lib/banner-script.ts` — the storefront IIFE that fetches active banner config and renders the bar.
 
@@ -538,7 +575,7 @@ CREATE TABLE badge_rules (
 - For category pages, use `document.querySelectorAll('[data-product-id]')` to find all product cards, then fetch mini-product data in a batch `GET /v3/catalog/products?id:in={ids}&include=variants` via a server-side proxy route.
 - Colour and position are stored per rule, not per badge instance, to keep the widget payload small.
 
-**Monorepo fit:** CF deviation — D1. Widget pattern mirrors `apps/widgets/`.
+**Monorepo fit:** Historical D1 sketch; default new build should use Hyperdrive + Postgres unless D1 is explicitly re-approved. Widget pattern mirrors `apps/widgets/`.
 
 **Start with:** `lib/badge-rules-evaluator.ts` — pure function that takes a product object and a rules array and returns which badges apply.
 
@@ -708,7 +745,7 @@ CREATE INDEX idx_order_notes_order ON order_notes (store_hash, order_id);
 - Optional BC sync: after saving a note, if the Pro setting "Sync to BC staff_notes" is enabled, `PUT /v2/orders/{id}` with `staff_notes` set to the most recent 3 notes concatenated as plain text. This makes notes visible even without the app installed.
 - No edit or delete on notes — append-only for audit integrity. Surface this clearly in the UI.
 
-**Monorepo fit:** CF deviation — D1 instead of Prisma.
+**Monorepo fit:** Historical D1 sketch; default new build should use Hyperdrive + Postgres unless D1 is explicitly re-approved.
 
 **Start with:** `app/api/notes/route.ts` — GET (fetch notes for an order) and POST (create note) handlers, both session-authenticated.
 
@@ -786,7 +823,7 @@ CREATE TABLE swatch_overrides (
 - The free tier only manages hex colours, which are stored natively in BC's `value_data.colors` array via the BC API — no D1 needed for free-tier users.
 - The widget finds swatch elements via `[data-product-option-value-id]` attributes that BC's theme renders on option selectors.
 
-**Monorepo fit:** CF + D1 + R2 deviation. R2 upload pattern same as `apps/widgets/` if it uses R2.
+**Monorepo fit:** Workers + Hyperdrive + Postgres + R2 deviation. R2 upload pattern same as `apps/widgets/` if it uses R2.
 
 **Start with:** `lib/services/options.ts` — typed wrappers for BC option set and option value reads.
 
@@ -842,7 +879,7 @@ CREATE TABLE channel_thresholds (
 - The `{remaining}` placeholder should format as a currency string using `Intl.NumberFormat` with the store's locale and currency code, both interpolated into the script at injection time.
 - The script injects its own `<style>` block for the bar. Use CSS custom properties (`--shipping-bar-colour`, `--shipping-bar-text`) so the merchant's theme can override them without breaking the script.
 
-**Monorepo fit:** CF + D1 deviation. Script injection pattern shared with apps 2, 9, 10, 11.
+**Monorepo fit:** Workers + Hyperdrive + Postgres deviation. Script injection pattern shared with apps 2, 9, 10, 11.
 
 **Start with:** `lib/shipping-bar-script.ts` — the storefront IIFE with cart total reading and progress bar rendering.
 
@@ -884,7 +921,7 @@ CREATE INDEX idx_views ON product_views (store_hash, customer_id, viewed_at);
 - Pro tier: on PDP load, the widget also POSTs `{ customerId, productId }` to `/api/views` if the customer is logged in. The server route inserts into D1. Cross-device sync: on widget render, fetch `/api/views/recent?customerId={id}` instead of relying on `localStorage`.
 - Merge strategy for Pro: union `localStorage` list with server-side list, deduplicate, sort by most recent.
 
-**Monorepo fit:** CF + D1 (Pro). Widget pattern from `apps/widgets/`.
+**Monorepo fit:** Workers + Hyperdrive + Postgres (Pro). Widget pattern from `apps/widgets/`.
 
 **Start with:** `lib/recently-viewed-script.ts` — widget IIFE covering localStorage management and product data fetching.
 
@@ -928,7 +965,7 @@ CREATE TABLE product_360 (
 - The widget replaces the BC default product image carousel only on products that have a 360 config in D1. All other products continue to use the standard BC image display.
 - Pre-signed R2 upload pattern: `app/api/upload/presign/route.ts` generates a signed PUT URL; client uploads directly to R2; client then calls `app/api/upload/confirm/route.ts` to save the URL in D1.
 
-**Monorepo fit:** CF + D1 + R2. Widget pattern from `apps/widgets/`. R2 upload is a new pattern — document in `knowledge/infra/r2-uploads.md` after building.
+**Monorepo fit:** Workers + Hyperdrive + Postgres + R2. Widget pattern from `apps/widgets/`. R2 upload is a new pattern — document in `knowledge/infra/r2-uploads.md` after building.
 
 **Start with:** `lib/d1.ts` — D1 query helpers for product_360 CRUD, then `lib/spin-viewer-script.ts`.
 
@@ -1006,7 +1043,7 @@ CREATE TABLE duplication_log (
 - URL handle: auto-generate as `{original-handle}-copy` and increment (`-copy-2`, `-copy-3`) if the handle already exists. Check existence with `GET /v3/catalog/products?url={handle}`.
 - This app is structurally identical to `apps/duplicator/` — reuse `lib/services/` patterns. Consider a shared `packages/bc-catalog/` helper package.
 
-**Monorepo fit:** CF + D1. Core pattern mirrors `apps/duplicator/` — copy `lib/auth.ts`, `proxy.ts`, `lib/security.ts` directly.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. Core pattern mirrors `apps/duplicator/` — copy `lib/auth.ts`, `proxy.ts`, `lib/security.ts` directly.
 
 **Start with:** `lib/services/product-clone.ts` — function that accepts a full product object and returns a `CreateProductPayload` ready for POST.
 
@@ -1058,7 +1095,7 @@ CREATE TABLE chart_assignments (
 - Chart assignment is stored both in D1 (`chart_assignments`) and as a BC product metafield (`namespace: "arcanepillar_sizechart"`, `key: "chart_id"`, `value: {chartId}`). The metafield is what the widget reads at storefront time — it calls `/api/charts/{chartId}/public` on the app server to fetch the chart rows. This is the one case where the app is called at storefront render time; use `Cache-Control: public, max-age=300` on that route.
 - The widget renders a "Size Guide" link below the product options. On click, opens a modal with the chart table. The widget template is a single Handlebars template; the chart data is fetched client-side by the widget script rather than baked into the widget payload (charts can be large).
 
-**Monorepo fit:** CF + D1. Widget pattern from `apps/widgets/`. One storefront runtime route (chart data fetch) — document the caching rule.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. Widget pattern from `apps/widgets/`. One storefront runtime route (chart data fetch) — document the caching rule.
 
 **Start with:** `lib/services/charts.ts` — D1 CRUD helpers for size_charts and chart_assignments tables.
 
@@ -1198,7 +1235,7 @@ CREATE TABLE geo_rules (
 - **Monorepo deviation:** This app requires two deployments — the BC embedded admin app (standard pattern) and a separate CF Edge Worker that runs on the merchant's storefront domain (outside the monorepo standard). The edge worker is a standalone `workers/geo-redirect-edge/` directory at the monorepo root (outside `apps/`). It is deployed separately with its own `wrangler.toml`.
 - The edge worker reads the active rules for the store by calling `/api/geo/rules/public?store={hash}` on the admin app, caches the response in CF KV for 5 minutes, and applies redirects using `request.cf.country` (available in CF Workers runtime natively — no external GeoIP needed).
 - Bypass cookie: set `geo_bypass=1` for visitors who manually navigate back to their preferred channel. The edge worker checks for this cookie and skips redirect. Configurable expiry.
-- The admin app itself is a standard CF + D1 embed — only the edge worker is the deviation.
+- The admin app itself is a standard Workers + Hyperdrive + Postgres embed — only the edge worker is the deviation.
 
 **Start with:** `app/api/geo/rules/public/route.ts` — public (no auth) route that returns active rules for a store hash, used by the edge worker.
 
@@ -1246,7 +1283,7 @@ CREATE INDEX idx_changelog ON changelog_events (store_hash, created_at DESC);
 - For `product.updated`: to generate a useful summary ("Price changed from $49 to $39"), you need to store the previous state. Before updating, fetch the current product and compare with the incoming webhook's data. This requires a `previous_state` snapshot approach — store a lightweight product snapshot in D1 keyed by `product_id`.
 - Register webhooks on `app/api/load` (after install). Check for existing webhooks before registering to avoid duplicates.
 
-**Monorepo fit:** CF + D1. Webhook registration pattern same as Railway apps but running on CF Workers. Webhook HMAC validation lives in `lib/webhook-verify.ts` — same logic as Railway apps, just a different runtime.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. Webhook registration pattern same as Railway apps but running on CF Workers. Webhook HMAC validation lives in `lib/webhook-verify.ts` — same logic as Railway apps, just a different runtime.
 
 **Start with:** `lib/webhook-handlers/` directory — one file per resource type, each accepting a BC webhook payload and returning a `{ summary, resourceName }` string pair.
 
@@ -1296,7 +1333,7 @@ CREATE TABLE price_run_log (
 - Rounding: apply after computing the new price. "Nearest $0.99" means `Math.floor(price) + 0.99`. Build this as a pure `roundPrice(value, rule)` utility.
 - CSV import (Pro): expect columns `sku, new_price, new_sale_price`. Match by SKU to product/variant IDs before applying.
 
-**Monorepo fit:** CF + D1. No webhooks, no background jobs needed — batch updates run synchronously in the route handler within CF's 30-second CPU limit for typical catalog sizes.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. No webhooks, no background jobs needed — batch updates run synchronously in the route handler within CF's 30-second CPU limit for typical catalog sizes.
 
 **Start with:** `lib/price-rules.ts` — pure functions: `applyRule(currentPrice, rule) → newPrice` and `roundPrice(price, rounding) → price`.
 
@@ -1407,7 +1444,7 @@ CREATE TABLE script_metadata (
 - D1 stores supplementary metadata only. The source of truth for script existence is BC. On app load, sync D1 by fetching all BC scripts and upserting their UUIDs into D1 with defaults for any missing metadata rows.
 - Code editor: use `@monaco-editor/react` (lazy-loaded). It adds ~2MB to the bundle — code-split it behind the edit modal.
 
-**Monorepo fit:** CF + D1. Partial sync pattern (BC is source of truth, D1 stores enrichment) — document this pattern in `knowledge/platform/` if reused elsewhere.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. Partial sync pattern (BC is source of truth, D1 stores enrichment) — document this pattern in `knowledge/platform/` if reused elsewhere.
 
 **Start with:** `lib/services/scripts.ts` — typed wrappers for the BC Scripts API plus D1 metadata sync logic.
 
@@ -1450,7 +1487,7 @@ CREATE TABLE post_schedules (
 - Store timezone: fetch `GET /v2/store` for `timezone.name` and use it to display scheduled times in the merchant's local time. Store `scheduled_at` as UTC epoch in D1.
 - BC Blog API returns all posts regardless of published status — use `?is_published=false` to filter to drafts for the "schedule to publish" action.
 
-**Monorepo fit:** CF + D1 + Cron Trigger. Same Cron pattern as apps 2 and 11.
+**Monorepo fit:** Workers + Hyperdrive + Postgres + Cron Trigger. Same Cron pattern as apps 2 and 11.
 
 **Start with:** `app/api/cron/route.ts` — the Cron Trigger handler that queries pending schedules and executes them.
 
@@ -1469,8 +1506,8 @@ CREATE TABLE post_schedules (
 - `POST /v3/themes/{uuid}/configurations` — create a new configuration (restore)
 - `POST /v3/themes/actions/activate` — activate a configuration
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ThemeSnapshot {
   id          String   @id @default(cuid())
   storeHash   String
@@ -1492,11 +1529,11 @@ model ThemeSnapshot {
 
 **Implementation notes:**
 - Theme configurations in BC are versioned — `POST /v3/themes/{uuid}/configurations` creates a new version; `POST /v3/themes/actions/activate` with `{ variation_id }` activates it. Do not overwrite the current configuration — always create a new one.
-- Snapshot payload is the full JSON response from `GET /v3/themes/{uuid}/configurations/active` — store it in a Postgres `Json` column via Prisma.
+- Snapshot payload is the full JSON response from `GET /v3/themes/{uuid}/configurations/active` — store it in a Postgres `Json` column through Drizzle.
 - Diff view: use `jsondiffpatch` library to generate a structured diff. Render added keys in green, removed in red, changed in yellow. Flatten nested theme setting keys for readability.
 - Railway is chosen over CF here because snapshots can be large (50–200 KB of JSON per theme) and Postgres handles `Json` columns with efficient querying.
 
-**Monorepo fit:** Standard Railway embed pattern. `lib/auth.ts`, `proxy.ts`, `lib/prisma.ts` from duplicator.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. `lib/auth.ts`, `proxy.ts`, `lib/db-runtime.ts` from duplicator.
 
 **Start with:** `lib/services/theme-snapshots.ts` — BC API helpers for fetching current theme config and activating a saved snapshot.
 
@@ -1541,7 +1578,7 @@ CREATE TABLE export_profiles (
 - XLSX output: use `xlsx` (SheetJS community edition). Generate the workbook server-side, return as `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`.
 - Field mapping: source fields are normalised BC order/line-item keys. Column names are merchant-configurable (e.g. rename `billing_address.first_name` to `Customer First Name` for their 3PL).
 
-**Monorepo fit:** CF + D1 + R2 + optional Cron Trigger.
+**Monorepo fit:** Workers + Hyperdrive + Postgres + R2 + optional Cron Trigger.
 
 **Start with:** `lib/exporters/orders.ts` — function that accepts a date range and field map, fetches all orders with detail, and returns an array of flat row objects.
 
@@ -1560,8 +1597,8 @@ CREATE TABLE export_profiles (
 - `POST /v2/orders/{id}/metafields` — write tag values
 - `GET /v2/orders/{id}/metafields` — read existing tags
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model TagRule {
   id          String   @id @default(cuid())
   storeHash   String
@@ -1594,7 +1631,7 @@ model TagEvent {
 - Metafield namespace: `arcanepillar_ordertags`. Write one metafield per tag (not one metafield with all tags) so each tag can be removed independently.
 - Railway is chosen over CF because rule evaluation runs inside a webhook handler that may need to make multiple downstream BC API calls (order detail + line items) before writing — Railway's long-lived process handles this cleanly.
 
-**Monorepo fit:** Standard Railway embed pattern. Add webhook registration to `app/api/load/route.ts`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Add webhook registration to `app/api/load/route.ts`.
 
 **Start with:** `lib/rule-engine.ts` — pure function `evaluateRule(rule, order) → boolean`.
 
@@ -1612,8 +1649,8 @@ model TagEvent {
 - `PUT /v2/orders/{id}` — update BC status when transitioning to a terminal BC stage
 - `GET /v2/orders/{id}/metafields`, `POST /v2/orders/{id}/metafields`, `PUT /v2/orders/{id}/metafields/{id}` — store custom stage
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model CustomStage {
   id            String   @id @default(cuid())
   storeHash     String
@@ -1647,7 +1684,7 @@ model StageTransition {
 - When dragging an order to a stage that has a `mapsToStatus` BC mapping, also `PUT /v2/orders/{id}` to update the native BC status. This keeps BC reporting accurate.
 - Drag-and-drop: use `@dnd-kit/core` — same library as Variant Image Mapper. Add this as a shared `@arcane/ui` dependency if not already there.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/pipeline.ts` — fetch all orders for a store and enrich with custom stage data from metafields.
 
@@ -1655,7 +1692,7 @@ model StageTransition {
 
 ### 40. Tax Exemption Manager
 
-**`apps/tax-exemption/`** | Railway + Postgres + R2 | Free (manual lookup) · $29/mo Pro (certificate upload, auto-apply, bulk import)
+**`apps/tax-exemption/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (manual lookup) · $29/mo Pro (certificate upload, auto-apply, bulk import)
 
 **Purpose:** Manage tax-exempt B2B customers. Merchants collect exemption certificates, verify them, and need a reliable way to apply zero-rate tax to those customers at checkout. This app stores exemption records, links them to BC customer accounts, and injects a checkout script that applies a zero-rate tax class or coupon to qualifying customers.
 
@@ -1665,8 +1702,8 @@ model StageTransition {
 - `GET /v2/tax/classes` — available tax classes to map exemptions
 - `POST /v3/content/scripts` — inject checkout exemption script
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model TaxExemption {
   id              String    @id @default(cuid())
   storeHash       String
@@ -1697,7 +1734,7 @@ model TaxExemption {
 - Expiry enforcement: a daily Railway cron job (`0 1 * * *`) checks for exemptions where `validUntil < now()` and sets `status = 'expired'`, then removes the tax class override on the BC customer record.
 - R2 is chosen for certificate storage because PDFs are binary assets that should not be stored in Postgres.
 
-**Monorepo fit:** Standard Railway + R2. Certificate upload pattern same as app 19.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2. Certificate upload pattern same as app 19.
 
 **Start with:** `lib/services/exemptions.ts` — CRUD helpers plus `applyExemption(customerId)` and `revokeExemption(customerId)` that update the BC customer tax class.
 
@@ -1713,8 +1750,8 @@ model TaxExemption {
 - `POST /v3/customers` — create customers (accepts array of up to 10)
 - `GET /v3/customer-groups` — group list for group assignment (Pro)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ImportJob {
   id           String   @id @default(cuid())
   storeHash    String
@@ -1744,7 +1781,7 @@ model ImportJob {
 - BC `POST /v3/customers` accepts batches of up to 10 customers. Chunk the validated rows into groups of 10 and POST each group. Partial failures: BC returns a 207 with per-record results — parse this and log individual failures.
 - Duplicate detection: before importing, build a Set of existing customer emails via `GET /v3/customers?email:in={batch}` per 10-email batch. Flag duplicates in the preview step.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/customer-import.ts` — `validateRow(row, fieldMap)` and `importBatch(customers[], accessToken)` functions.
 
@@ -1762,8 +1799,8 @@ model ImportJob {
 - `GET /v3/catalog/products/{id}` — resolve product name, current inventory for alert message
 - `GET /v3/catalog/products/{id}/variants/{variantId}` — variant-level inventory
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model AlertRule {
   id             String  @id @default(cuid())
   storeHash      String
@@ -1801,7 +1838,7 @@ model AlertEvent {
 - Slack delivery: POST to the merchant's incoming webhook URL with a JSON payload `{ text: "Low stock: {product} — {level} remaining" }`.
 - Email delivery: use `nodemailer` or a transactional email service (Resend/Postmark). Add an `EMAIL_FROM` env var.
 
-**Monorepo fit:** Standard Railway embed pattern. Add webhook registration on install.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Add webhook registration on install.
 
 **Start with:** `lib/webhook-handlers/inventory-updated.ts` — handler that evaluates rules and dispatches alerts.
 
@@ -1819,8 +1856,8 @@ model AlertEvent {
 - `GET /v3/catalog/products/{id}` — product name and image for the email
 - `GET /v3/catalog/products/{id}/images` — product image for email
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model StockSubscription {
   id          String    @id @default(cuid())
   storeHash   String
@@ -1847,7 +1884,7 @@ model StockSubscription {
 - `/api/subscribe` is a public route (no BC admin session) — it accepts `{ storeHash, productId, variantId, email }`. Rate-limit by IP using Upstash Redis or a D1 counter to prevent subscription spam.
 - Email send on restock: find all `active = true` subscriptions for the product, send emails (Resend/Postmark), update `notifiedAt`, set `active = false` to prevent duplicate sends.
 
-**Monorepo fit:** Standard Railway embed pattern. The `/api/subscribe` public route is a pattern deviation — document it in `docs/public-routes.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The `/api/subscribe` public route is a pattern deviation — document it in `docs/public-routes.md`.
 
 **Start with:** `lib/services/subscriptions.ts` — CRUD for `StockSubscription` plus `notifySubscribers(productId, storeHash)`.
 
@@ -1865,8 +1902,8 @@ model StockSubscription {
 - `POST /v3/content/scripts` — inject PDP pre-order badge widget
 - `store/product/inventory/updated` webhook — auto-unmark when inventory restored (Pro)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model PreorderProduct {
   id             String    @id @default(cuid())
   storeHash      String
@@ -1890,9 +1927,9 @@ model PreorderProduct {
 - The PDP badge widget renders a "Pre-order" chip with the estimated date using `window.BCData.product_attributes.availability`. This is a display enhancement only — BC already handles the checkout flow for pre-order products.
 - Auto-publish requires the inventory webhook. Register it on install, deregister if no products have `auto_publish = true`.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
-**Start with:** `lib/services/preorder.ts` — `enablePreorder(productId, config)` and `disablePreorder(productId)` functions that call BC and sync with Prisma.
+**Start with:** `lib/services/preorder.ts` — `enablePreorder(productId, config)` and `disablePreorder(productId)` functions that call BC and sync through Drizzle repositories.
 
 ---
 
@@ -1908,8 +1945,8 @@ model PreorderProduct {
 - `GET /v3/coupons` — coupon list
 - `PUT /v3/coupons/{id}` — update coupon `enabled` flag
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model PromoSchedule {
   id            String    @id @default(cuid())
   storeHash     String
@@ -1936,7 +1973,7 @@ model PromoSchedule {
 - Conflict detection (Pro): when creating a new schedule, query existing schedules for the same `resourceId` and check if their `enableAt`–`disableAt` windows overlap with the new schedule's window. Surface a warning (not a block) in the UI.
 - BC `PUT /v3/promotions/{id}` requires the full promotion body — fetch current state first, then merge `{ status: 'enabled' }`. Do not use partial updates to avoid wiping other fields.
 
-**Monorepo fit:** Standard Railway embed pattern. Cron via `node-cron` in a Railway background service, or a separate Railway worker process.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Cron via `node-cron` in a Railway background service, or a separate Railway worker process.
 
 **Start with:** `lib/cron/promo-scheduler.ts` — the cron handler that queries and executes due schedule actions.
 
@@ -1982,7 +2019,7 @@ CREATE TABLE checkout_fields (
 - On form submission, the Checkout SDK captures field values and stores them temporarily in `sessionStorage`. When `store/order/created` fires, the webhook handler reads the order and writes the field values as order metafields — but the timing mismatch (webhook fires after checkout completes, not immediately) means you may need a second approach: write via a post-checkout storefront script that calls `/api/checkout-fields/submit` directly.
 - BC Checkout SDK requires merchant to have "Optimised One-Page Checkout" enabled. Surface this as a prerequisite check in the app's setup flow.
 
-**Monorepo fit:** CF + D1. Checkout SDK pattern — document in `knowledge/bigcommerce/checkout-sdk.md` as this is a new BC pattern not yet covered.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. Checkout SDK pattern — document in `knowledge/bigcommerce/checkout-sdk.md` as this is a new BC pattern not yet covered.
 
 **Start with:** `lib/checkout-sdk-script.ts` — the Checkout SDK extension that reads field config and injects fields into the appropriate checkout step.
 
@@ -2032,8 +2069,8 @@ CREATE TABLE checkout_fields (
 - `GET /v2/blog/posts`, `POST /v2/blog/posts`, `PUT /v2/blog/posts/{id}` — blog CRUD
 - Channel-scoped versions of the above where BC supports `?channel_id={id}`
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model SyncMapping {
   id            String   @id @default(cuid())
   storeHash     String
@@ -2069,7 +2106,7 @@ model SyncConflict {
 - BC page/blog APIs are not fully channel-scoped in all BC versions. Check the specific BC API docs for `channel_id` support; fall back to creating a copy in the target store if channel-scoped creation is not available.
 - Railway is chosen because sync runs can take multiple minutes for large stores (hundreds of pages) and need persistent state for conflict resolution.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/content-sync.ts` — function that diffs source and target channel content and returns a `SyncPlan` with per-resource actions.
 
@@ -2089,8 +2126,8 @@ model SyncConflict {
 - `GET /v3/catalog/products?include=variants` — product/variant browser
 - `GET /v3/channels` — channel assignments for price lists
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model PriceListSync {
   id           String   @id @default(cuid())
   storeHash    String
@@ -2116,7 +2153,7 @@ model PriceListSync {
 - The editor table fetches the full price list records and the full product catalog, then left-joins by SKU client-side to show product names alongside prices.
 - Percentage bulk edit: allow the merchant to select a set of rows and apply "+10%" or "-5%" to their price list prices. Apply rounding rules (same as Bulk Price Editor app).
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/price-lists.ts` — typed wrappers for BC Price List CRUD and record upsert.
 
@@ -2135,8 +2172,8 @@ model PriceListSync {
 - `POST /v3/carts/{id}/redirect_urls` — generate a checkout URL
 - `GET /v3/customers/{id}` — customer name/email for notification
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ReorderTemplate {
   id           String   @id @default(cuid())
   storeHash    String
@@ -2172,7 +2209,7 @@ model ReorderRun {
 - Checkout link: `POST /v3/carts/{id}/redirect_urls` returns a `checkout_url` valid for 24 hours. Send this in the email. After 24 hours the link expires; the app will re-generate on the next cron run if the customer has not checked out.
 - This app is customer-facing only in the sense that it emails checkout links. The admin UI is entirely for the merchant to configure templates on behalf of their B2B accounts.
 
-**Monorepo fit:** Standard Railway embed pattern. Email send via Resend/Postmark — add `RESEND_API_KEY` to required env.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Email send via Resend/Postmark — add `RESEND_API_KEY` to required env.
 
 **Start with:** `lib/cron/reorder-runner.ts` — cron handler that queries due templates, creates carts, generates checkout URLs, and sends emails.
 
@@ -2189,8 +2226,8 @@ model ReorderRun {
 - `GET /v2/orders/{id}/products` — line items per order
 - `GET /v3/customers/{id}` — customer details
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model OrderSnapshot {
   id          String   @id @default(cuid())
   storeHash   String
@@ -2228,7 +2265,7 @@ model MrrSnapshot {
 - MRR calculation: for each month, sum `total` across all customers who had at least one order that month. New MRR = customers whose first order was that month. Churned MRR = customers active last month but not this month.
 - Initial order import: paginate all historical orders on first sync. For stores with years of history this could be thousands of orders — run in a Railway background job.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/analytics/mrr.ts` — pure functions to compute MRR, new MRR, and churn from a flat array of `OrderSnapshot` records.
 
@@ -2246,8 +2283,8 @@ model MrrSnapshot {
 - `GET /v2/orders/{id}/products` — line items for product name/image in the email
 - `GET /v3/catalog/products/{id}` — product review URL for the CTA
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ReviewRequestConfig {
   id            String  @id @default(cuid())
   storeHash     String  @unique
@@ -2280,7 +2317,7 @@ model ReviewRequestLog {
 - BC's product review URL: `{storeUrl}/reviews/{product_handle}/add`. Include this as the CTA in the email.
 - Use Resend or Postmark for transactional email. Add `RESEND_API_KEY` / `POSTMARK_API_TOKEN` to env.
 
-**Monorepo fit:** Standard Railway embed pattern. Cron job via `node-cron`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Cron job via `node-cron`.
 
 **Start with:** `lib/cron/review-sender.ts` — cron handler that queries due requests and dispatches emails.
 
@@ -2288,7 +2325,7 @@ model ReviewRequestLog {
 
 ### 53. Photo Review Collector
 
-**`apps/photo-reviews/`** | Railway + Postgres + R2 | Free (up to 20 photo reviews) · $29/mo Pro (unlimited, moderation queue, widget display)
+**`apps/photo-reviews/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (up to 20 photo reviews) · $29/mo Pro (unlimited, moderation queue, widget display)
 
 **Purpose:** Collect customer-submitted photo reviews — images uploaded alongside a text review — and display them in a widget on the PDP after merchant approval. BC's built-in review system accepts text only. This app adds an image upload layer with an admin moderation queue and a storefront display widget.
 
@@ -2298,8 +2335,8 @@ model ReviewRequestLog {
 - `POST /v3/content/widgets` — place display widget on PDP
 - `GET /v3/catalog/products/{id}` — product name for review context
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model PhotoReview {
   id           String    @id @default(cuid())
   storeHash    String
@@ -2328,7 +2365,7 @@ model PhotoReview {
 - The widget fetches approved reviews from `/api/reviews/public?productId={id}&store={hash}` (cached at CF edge for 5 minutes). The review data is not baked into the widget payload (unlike FAQ Builder) because reviews are user-generated and update frequently.
 - Image moderation: consider adding a NSFW image check via Cloudflare Images or a third-party API before storing in R2. Flag for manual review if the check fails.
 
-**Monorepo fit:** Standard Railway + R2. Pre-signed R2 upload pattern documented from app 22. Two public routes — document in `docs/public-routes.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2. Pre-signed R2 upload pattern documented from app 22. Two public routes — document in `docs/public-routes.md`.
 
 **Start with:** `lib/services/photo-reviews.ts` — CRUD helpers plus `approveReview(id)` and `rejectReview(id, reason)`.
 
@@ -2346,8 +2383,8 @@ model PhotoReview {
 - `POST /v3/content/widgets` — place display widget on PDP
 - `GET /v3/catalog/products/{id}` — product context
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ProductQuestion {
   id           String    @id @default(cuid())
   storeHash    String
@@ -2376,7 +2413,7 @@ model ProductQuestion {
 - Publishing: the merchant must explicitly publish an answer before it appears on the storefront. The `published` flag is only true after the merchant reviews and publishes, not on submission.
 - SEO value: published Q&As optionally include `FAQPage` JSON-LD structured data in the widget. Add this as a Pro toggle.
 
-**Monorepo fit:** Standard Railway embed pattern. Two public routes.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Two public routes.
 
 **Start with:** `lib/services/qa.ts` — CRUD for `ProductQuestion` plus `answerQuestion(id, answer)`.
 
@@ -2393,8 +2430,8 @@ model ProductQuestion {
 - `GET /v2/orders/{id}/products` — line items per order
 - `GET /v3/catalog/products/{id}` — product name and location/bin metafield
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model PickList {
   id          String   @id @default(cuid())
   storeHash   String
@@ -2431,7 +2468,7 @@ model PickListItem {
 - Print layout: the pick list view has a `@media print` CSS stylesheet that hides nav and renders a clean printable table. Add a "Print" button that calls `window.print()`.
 - Mark-as-picked: update `PickListItem.picked = true` in Postgres. When all items in a list are picked, auto-set `PickList.status = 'completed'`.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/pick-list-generator.ts` — function that accepts an array of BC orders-with-items and returns a grouped `PickListItem[]`.
 
@@ -2477,7 +2514,7 @@ CREATE TABLE product_overrides (
 - Store the calculated billable weight as a product metafield so external systems (3PLs, shipping integrations) can read it without needing to recalculate.
 - BC product dimensions are in inches (`depth`, `width`, `height`). If any dimension is 0, dim weight cannot be calculated — surface a "missing dimensions" warning for affected products.
 
-**Monorepo fit:** CF + D1.
+**Monorepo fit:** Workers + Hyperdrive + Postgres.
 
 **Start with:** `lib/dim-weight-calculator.ts` — pure function `calculateDimWeight(length, width, height, divisor) → number`.
 
@@ -2528,8 +2565,8 @@ CREATE TABLE product_overrides (
 **External APIs:**
 - EasyPost API — `POST /v2/shipments` to get rates from all connected carriers in one call
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model RateLookup {
   id          String   @id @default(cuid())
   storeHash   String
@@ -2554,7 +2591,7 @@ model RateLookup {
 - Railway is chosen over CF because EasyPost API calls can take 3–8 seconds (multiple carrier responses) and Railway handles long-running requests better than CF's 30-second CPU limit on free tier.
 - Cache lookup results in Postgres by `orderId` for 15 minutes to avoid redundant API calls if the merchant opens the app multiple times.
 
-**Monorepo fit:** Standard Railway embed pattern. Add `EASYPOST_API_KEY` to `.env.example`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Add `EASYPOST_API_KEY` to `.env.example`.
 
 **Start with:** `lib/services/easypost.ts` — wrapper for EasyPost `/v2/shipments` that returns a normalised `Rate[]` array.
 
@@ -2573,8 +2610,8 @@ model RateLookup {
 - `POST /v3/content/widget-templates` — register related products widget
 - `POST /v3/content/widgets` — place widget on PDP
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ProductRelationship {
   id              String   @id @default(cuid())
   storeHash       String
@@ -2601,9 +2638,9 @@ model ProductRelationship {
 - The widget fetches related product data (name, price, image, URL) from BC's storefront API client-side. It does not call the app server at runtime — the metafield gives it the product IDs, and it fetches the BC catalog data directly.
 - Sort order is preserved in the metafield JSON array. Drag-to-reorder in the admin updates the order in Postgres and re-syncs the metafield.
 
-**Monorepo fit:** Standard Railway embed pattern. Widget pattern from `apps/widgets/`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Widget pattern from `apps/widgets/`.
 
-**Start with:** `lib/services/relationships.ts` — Prisma CRUD plus `syncToMetafield(sourceProductId, storeHash, accessToken)`.
+**Start with:** `lib/services/relationships.ts` — Drizzle repository CRUD plus `syncToMetafield(sourceProductId, storeHash, accessToken)`.
 
 ---
 
@@ -2618,8 +2655,8 @@ model ProductRelationship {
 - `GET /v3/customers/{id}` — verify customer identity (customer ID passed via storefront customer JWT)
 - `GET /v2/store` — store URL for building absolute search links
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model SavedSearch {
   id          String   @id @default(cuid())
   storeHash   String
@@ -2654,9 +2691,9 @@ model SearchFolder {
 - The "My saved searches" panel script fetches `GET /api/saved-searches?customerId={id}&store={hash}` — a public but customer-scoped endpoint that requires the storefront customer JWT for authentication (passed as a bearer token from `window.BCData.customer.token`).
 - Shareable search links (Pro): generate a short link (store the URL in Postgres, return a short ID) that any team member can use, not just the original customer.
 
-**Monorepo fit:** Standard Railway embed pattern. Storefront customer JWT validation is a new pattern — document in `knowledge/bigcommerce/storefront-customer-auth.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Storefront customer JWT validation is a new pattern — document in `knowledge/bigcommerce/storefront-customer-auth.md`.
 
-**Start with:** `lib/services/saved-searches.ts` — Prisma CRUD for `SavedSearch` and `SearchFolder`.
+**Start with:** `lib/services/saved-searches.ts` — Drizzle repository CRUD for `SavedSearch` and `SearchFolder`.
 
 ---
 
@@ -2694,7 +2731,7 @@ CREATE TABLE compare_config (
 - The comparison page is a full-screen overlay (not a separate URL) that fetches product detail for each selected ID from `/api/compare/products?ids={}&store={}` — a public CF route that proxies `GET /v3/catalog/products?id:in={}`. Cache responses at the CF edge for 5 minutes.
 - "Show differences only" toggle: compare attribute values across all products; hide rows where all products have identical values.
 
-**Monorepo fit:** CF + D1.
+**Monorepo fit:** Workers + Hyperdrive + Postgres.
 
 **Start with:** `lib/compare-script.ts` — storefront IIFE that manages the compare tray state and renders the comparison overlay.
 
@@ -2748,7 +2785,7 @@ CREATE TABLE consent_log (
 - The consent decision object is available to other scripts via a `window.ArcaneConsent` global so marketing tags (GA, Meta Pixel) can check consent before firing.
 - Consent log entries use a hashed visitor ID (SHA-256 of IP + user agent) — never store raw PII.
 
-**Monorepo fit:** CF + D1. Script injection pattern shared with apps 2, 9–11.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. Script injection pattern shared with apps 2, 9–11.
 
 **Start with:** `lib/consent-script.ts` — the banner IIFE with category management and `window.ArcaneConsent` API.
 
@@ -2794,7 +2831,7 @@ CREATE TABLE age_gate_config (
 - Product-level gating (Pro): the script checks `window.BCData.product_attributes` on PDP pages and fetches the `age_restricted` metafield from the app's proxy route. Only renders the gate if the metafield is set to `true`.
 - The gate overlay uses `position: fixed; z-index: 999999` and `pointer-events: none` on the body to prevent interaction with the page before verification.
 
-**Monorepo fit:** CF + D1. Script injection pattern.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. Script injection pattern.
 
 **Start with:** `lib/age-gate-script.ts` — gate IIFE with soft/hard mode logic and session persistence.
 
@@ -2811,8 +2848,8 @@ CREATE TABLE age_gate_config (
 - `store/order/created` webhook — record acceptance against the order
 - `GET /v3/customers/{id}` — resolve customer identity from order
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model TermsVersion {
   id          String   @id @default(cuid())
   storeHash   String
@@ -2849,7 +2886,7 @@ model TermsAcceptance {
 - The timing gap between checkout and webhook: store a `pending_acceptance` record in a D1 or Postgres table keyed by cart ID when the customer ticks the checkbox. The webhook handler reads this and promotes it to a full `TermsAcceptance` record.
 - Railway is chosen for the persistent acceptance log — this is compliance data that must not be lost.
 
-**Monorepo fit:** Standard Railway embed pattern + R2 for PDF T&C documents.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern + R2 for PDF T&C documents.
 
 **Start with:** `lib/services/terms.ts` — CRUD for `TermsVersion` and `TermsAcceptance` plus `getActiveVersion(storeHash)`.
 
@@ -2868,8 +2905,8 @@ model TermsAcceptance {
 - `GET /v3/customers/{id}/metafields` — any stored app data
 - `DELETE /v3/customers/{id}` — erasure request (Pro)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model DataRequest {
   id             String    @id @default(cuid())
   storeHash      String
@@ -2895,10 +2932,10 @@ model DataRequest {
 **Implementation notes:**
 - The export collects: customer profile, all addresses, all orders (with line items and shipping), all order metafields written by Arcane apps (using the `arcanepillar_*` namespace), consent log entries from the Cookie Consent app. Bundle into a single JSON object.
 - PDF generation (Pro): convert the JSON to a styled HTML document and use `@playwright/browser` or a headless PDF service (Browserless) to render it. Store the PDF in R2 and include a time-limited download link.
-- Erasure: BC's `DELETE /v3/customers/{id}` is irreversible. Gate with a multi-step confirmation (type "DELETE" to confirm). Log the erasure event in Prisma permanently even after the BC record is gone.
+- Erasure: BC's `DELETE /v3/customers/{id}` is irreversible. Gate with a multi-step confirmation (type "DELETE" to confirm). Log the erasure event through Drizzle permanently even after the BC record is gone.
 - Railway is required — erasure operations are too sensitive to run in a stateless CF Worker.
 
-**Monorepo fit:** Standard Railway embed pattern + R2 for report storage.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern + R2 for report storage.
 
 **Start with:** `lib/services/data-export.ts` — function that collects all customer data from BC and returns a structured `CustomerDataReport` object.
 
@@ -2915,8 +2952,8 @@ model DataRequest {
 - `DELETE /v3/hooks/{id}` — deregister on uninstall
 - `GET /v3/hooks` — list registered webhooks
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model WebhookEvent {
   id          String   @id @default(cuid())
   storeHash   String
@@ -2942,7 +2979,7 @@ model WebhookEvent {
 - Auto-cleanup: a Railway cron job deletes events older than 24h (free) or 30 days (Pro) to control Postgres size.
 - Register webhooks in bulk using `POST /v3/hooks` for each scope on `app/api/load`. Check for existing registrations first to avoid duplicates.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `app/api/webhooks/route.ts` — HMAC-validated receiver that inserts to Postgres and returns `200` immediately.
 
@@ -2958,8 +2995,8 @@ model WebhookEvent {
 - Any BC API endpoint — the app reads `X-Rate-Limit-Requests-Left` and `X-Rate-Limit-Time-Reset-Ms` response headers
 - `GET /v2/store` — store info for context
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model RateLimitSnapshot {
   id            String   @id @default(cuid())
   storeHash     String
@@ -2993,7 +3030,7 @@ model RateLimitAlert {
 - Alert trigger: after each snapshot insert, check if `requestsLeft < alertThreshold`. If yes and no alert was sent in the last 5 minutes, dispatch the alert.
 - Railway cron (`* * * * *` — every minute) runs the probe for all active stores.
 
-**Monorepo fit:** Standard Railway embed pattern. Probe runner as a Railway cron service.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Probe runner as a Railway cron service.
 
 **Start with:** `lib/cron/rate-probe.ts` — fetches `GET /v2/store` for each active store, reads rate limit headers, inserts snapshot.
 
@@ -3010,8 +3047,8 @@ model RateLimitAlert {
 - `GET /v3/customers?email:in={}` — customer lookup for task linking
 - `GET /v2/store` — store name for email notifications
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model StaffTask {
   id           String    @id @default(cuid())
   storeHash    String
@@ -3050,9 +3087,9 @@ model TaskComment {
 - Email notification on assignment: send via Resend. Include task title, description, due date, and a deep-link back into the app.
 - Slack notification (Pro): POST to a configured Slack incoming webhook when a task is assigned or overdue.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
-**Start with:** `lib/services/tasks.ts` — Prisma CRUD for `StaffTask` and `TaskComment`.
+**Start with:** `lib/services/tasks.ts` — Drizzle repository CRUD for `StaffTask` and `TaskComment`.
 
 ---
 
@@ -3069,8 +3106,8 @@ model TaskComment {
 - `GET /v2/pages`, `PUT /v2/pages/{id}` — page content per channel
 - `GET /v2/blog/posts`, `PUT /v2/blog/posts/{id}` — blog content
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model TranslationEntry {
   id           String   @id @default(cuid())
   storeHash    String
@@ -3100,7 +3137,7 @@ model TranslationEntry {
 - The translation table fetches source channel content and target channel content in parallel, then diffs by `resourceId` to identify which strings are untranslated (target value is null or empty).
 - CSV import: match rows by `resource_type + resource_id + field`. For each matched row, update the target channel's resource via BC API, then update `TranslationEntry` status to `published`.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/translation-sync.ts` — fetches source and target channel content and returns a diffed `TranslationEntry[]`.
 
@@ -3118,8 +3155,8 @@ model TranslationEntry {
 - `store/customer/created`, `store/customer/updated`
 - `GET /v2/users` — map BC user ID to name for attribution
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model AuditEntry {
   id           String   @id @default(cuid())
   storeHash    String
@@ -3149,7 +3186,7 @@ model AuditEntry {
 - `summary` generation: same approach as Store Changelog (app 30) — compare incoming payload against a stored previous-state snapshot. Store a lightweight snapshot in a separate Postgres table keyed by `resourceType + resourceId`.
 - Immutability: no `UPDATE` or `DELETE` on `AuditEntry` records. Auto-cleanup via a cron job that deletes records older than 7 days (free) or 90 days (Pro) — but log the cleanup action itself.
 
-**Monorepo fit:** Standard Railway embed pattern. Previous-state snapshot pattern shared with app 30 — extract to `lib/snapshot-store.ts`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Previous-state snapshot pattern shared with app 30 — extract to `lib/snapshot-store.ts`.
 
 **Start with:** `lib/webhook-handlers/index.ts` — dispatch incoming BC webhook payloads to resource-specific handlers that return `{ summary, resourceName }`.
 
@@ -3165,8 +3202,8 @@ model AuditEntry {
 - `store/product/updated` — detect price changes; fetch new and compare to stored previous price
 - `GET /v3/catalog/products/{id}` — resolve current price after webhook fires
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model PriceEntry {
   id          String   @id @default(cuid())
   storeHash   String
@@ -3203,7 +3240,7 @@ model PriceAlert {
 - Chart rendering: use `recharts` (already likely in `@arcane/ui` if other apps use it). Render a `<LineChart>` with a `<Tooltip>` showing the exact price and date on hover.
 - Optional public widget: render a small "Price history" section on the PDP showing a sparkline of the last 30 days. Fetch from `/api/price-history/public?productId={id}&store={hash}` (public, cached 1 hour).
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/webhook-handlers/product-updated.ts` — handler that diffs current vs previous price and inserts a `PriceEntry` if changed.
 
@@ -3254,8 +3291,8 @@ model PriceAlert {
 - `POST /v3/catalog/products/{id}/variants` — create variants (one at a time or batch)
 - `PUT /v3/catalog/products/{id}/variants/{id}` — update SKU/price after creation
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model GenerationJob {
   id          String   @id @default(cuid())
   storeHash   String
@@ -3283,7 +3320,7 @@ model GenerationJob {
 - Duplicate detection: fetch existing variants before generation. Skip any combination where the option value IDs already match an existing variant.
 - BC variant creation: `POST /v3/catalog/products/{id}/variants` one at a time (no batch endpoint for creation). Use `Promise.all` in groups of 5 to parallelise. Insert 100ms delay between groups to respect rate limits. Store progress in Postgres.
 
-**Monorepo fit:** Standard Railway embed pattern — background job needed for large catalogs.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern — background job needed for large catalogs.
 
 **Start with:** `lib/cartesian.ts` — pure cartesian product function `cartesian(...arrays) → array[][]`.
 
@@ -3330,8 +3367,8 @@ model GenerationJob {
 - `GET /v2/orders?limit=100` — recent orders for margin-by-order reporting
 - `GET /v2/orders/{id}/products` — line items with quantity and price for margin calculation
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ProductCost {
   id          String   @id @default(cuid())
   storeHash   String
@@ -3368,9 +3405,9 @@ model MarginAlert {
 - COGS calculation per order: join BC line items (product_id, variant_id, quantity, price) against `ProductCost` records. If no cost record exists for a product, flag it as "cost unknown" rather than computing a misleading margin.
 - Gross margin = `(revenue - COGS) / revenue × 100`. Always use the actual line item price (not the catalog price) for revenue, as orders may have discounts applied.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
-**Start with:** `lib/services/costs.ts` — Prisma CRUD for `ProductCost` plus `calculateMargin(price, cost) → MarginResult`.
+**Start with:** `lib/services/costs.ts` — Drizzle repository CRUD for `ProductCost` plus `calculateMargin(price, cost) → MarginResult`.
 
 ---
 
@@ -3384,8 +3421,8 @@ model MarginAlert {
 - `GET /v2/orders?min_date_created={}&max_date_created={}&limit=250` — paginated orders in period
 - `GET /v2/orders/{id}/taxes` — per-order tax breakdown (rate, amount, name, class)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model TaxReportRun {
   id          String   @id @default(cuid())
   storeHash   String
@@ -3411,7 +3448,7 @@ model TaxReportRun {
 - PDF generation: render the summary table as styled HTML, convert with a headless browser or `puppeteer` on Railway. Store in R2 with a 30-day TTL link.
 - Jurisdiction breakdown: BC tax names often encode the jurisdiction (e.g. "CA State Tax 8.25%"). Parse the name string to extract jurisdiction if no structured jurisdiction field is available.
 
-**Monorepo fit:** Standard Railway embed pattern + R2 for report files.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern + R2 for report files.
 
 **Start with:** `lib/tax-aggregator.ts` — pure function that accepts an array of order tax records and returns a grouped `TaxSummary[]`.
 
@@ -3428,8 +3465,8 @@ model TaxReportRun {
 - `GET /v2/settings/email-statuses` — legacy email template settings
 - BC Email Templates API (`/v3/marketing/email-templates`) — read/write template HTML per email type
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model EmailTemplateVersion {
   id           String   @id @default(cuid())
   storeHash    String
@@ -3455,7 +3492,7 @@ model EmailTemplateVersion {
 - MJML support (Pro): if the template is written in MJML, compile it to HTML server-side using the `mjml` npm package before saving to BC. Store the MJML source in Postgres; store the compiled HTML in BC.
 - Version restore: `PUT /v3/marketing/email-templates/{id}` with the stored HTML body. Always save the current version to Postgres before overwriting.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/email-templates.ts` — typed wrappers for BC email template read/write.
 
@@ -3472,8 +3509,8 @@ model EmailTemplateVersion {
 - `DELETE /v3/content/scripts/{uuid}` — remove on uninstall
 - `GET /v3/customer-groups` — for customer-group targeting (Pro)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Popup {
   id              String    @id @default(cuid())
   storeHash       String
@@ -3511,10 +3548,10 @@ model PopupImpression {
 **Implementation notes:**
 - The injected script fetches active popups from `/api/popups/active?store={}` (public, cached 60s) and manages trigger logic client-side. Exit-intent: `mouseleave` event on `document`. Scroll: `window.scroll` event checking `scrollY / document.body.scrollHeight`. Delay: `setTimeout`.
 - Display frequency: `once_per_session` uses `sessionStorage`; `once_per_day` uses a dated cookie. Never show the same popup twice in the configured window.
-- Email capture: the popup form POSTs to `/api/popups/capture` (public, rate-limited) which stores the email in Prisma and optionally POSTs to a Mailchimp/Klaviyo list via a configured webhook URL.
+- Email capture: the popup form POSTs to `/api/popups/capture` (public, rate-limited) which stores the email through Drizzle and optionally POSTs to a Mailchimp/Klaviyo list via a configured webhook URL.
 - Impression logging: the script fires a beacon `navigator.sendBeacon('/api/popups/impression', JSON.stringify({ popupId, converted: false }))` on show and `{ converted: true }` on CTA click.
 
-**Monorepo fit:** Standard Railway embed pattern. Script injection pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Script injection pattern.
 
 **Start with:** `lib/popup-script.ts` — the storefront IIFE with trigger logic, display frequency management, and beacon firing.
 
@@ -3559,7 +3596,7 @@ CREATE TABLE schema_config (
 - Review schema (Pro): uses `BCData.product_attributes.rating` and `reviews_rating_sum / reviews_count` to construct `AggregateRating`. Only inject if `reviews_count > 0`.
 - Inject as a single `<script type="application/ld+json">` block. Remove any duplicate Product schema that BC themes already inject by querying and removing conflicting existing script tags.
 
-**Monorepo fit:** CF + D1. Script injection pattern.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. Script injection pattern.
 
 **Start with:** `lib/schema-builders/product.ts` — function that accepts `BCData.product_attributes` and returns a valid `Product` JSON-LD object.
 
@@ -3576,8 +3613,8 @@ CREATE TABLE schema_config (
 - `PUT /v3/customers/{id}` — update `accepts_marketing_emails` flag
 - `POST /v3/content/scripts` — inject "Manage notifications" link into account pages
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model NotificationPrefs {
   id              String   @id @default(cuid())
   storeHash       String
@@ -3610,11 +3647,11 @@ model NotificationPrefs {
 - The portal URL contains a signed JWT token encoding `{ customerId, storeHash, exp }`. The customer receives this link in transactional emails — no separate login required.
 - When preferences are saved, sync `accepts_marketing_emails` back to BC via `PUT /v3/customers/{id}` so BC's own email sending respects the opt-out.
 - Other Arcane apps (Review Request, Restock Notify) should call `GET /api/prefs?customerId={}&storeHash={}` before sending any email to check opt-in status. Document this as a cross-app contract.
-- Double opt-in (Pro): when `marketingEmail` is toggled to `true`, send a confirmation email. Only set `marketingEmail = true` in Prisma after the customer clicks the confirmation link.
+- Double opt-in (Pro): when `marketingEmail` is toggled to `true`, send a confirmation email. Only set `marketingEmail = true` through Drizzle after the customer clicks the confirmation link.
 
-**Monorepo fit:** Standard Railway embed pattern. Customer-facing portal is a public route — document in `docs/public-routes.md`. Cross-app API contract — document in `knowledge/apps/notification-prefs.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Customer-facing portal is a public route — document in `docs/public-routes.md`. Cross-app API contract — document in `knowledge/apps/notification-prefs.md`.
 
-**Start with:** `lib/services/prefs.ts` — Prisma CRUD plus `generatePortalToken(customerId, storeHash) → string` and `verifyPortalToken(token) → { customerId, storeHash }`.
+**Start with:** `lib/services/prefs.ts` — Drizzle repository CRUD plus `generatePortalToken(customerId, storeHash) → string` and `verifyPortalToken(token) → { customerId, storeHash }`.
 
 ---
 
@@ -3670,7 +3707,7 @@ CREATE TABLE menu_items (
 - Allergen icons: map the allergen strings to SVG icons in the widget template. Keep the icon set small and inline the SVGs in the widget script to avoid external dependencies.
 - "Available" toggle: items with `available = false` render greyed out with a "Not available today" label rather than being hidden, so the full menu structure is always visible.
 
-**Monorepo fit:** CF + D1. Widget pattern. One public runtime route — document caching rule.
+**Monorepo fit:** Workers + Hyperdrive + Postgres. Widget pattern. One public runtime route — document caching rule.
 
 **Start with:** `lib/services/menu.ts` — D1 CRUD for menus, sections, and items with a `getPublicMenu(storeHash) → MenuPayload` function.
 
@@ -3688,8 +3725,8 @@ CREATE TABLE menu_items (
 - `store/order/created` webhook — capture orders with coupon codes applied
 - `GET /v2/orders/{id}` — read order total and coupon used
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model InfluencerCode {
   id           String   @id @default(cuid())
   storeHash    String
@@ -3729,7 +3766,7 @@ model InfluencerOrder {
 - Commission calculation: `commissionAmount = (orderTotal - discountAmount) × commissionPct / 100`. Store as a field — do not recalculate on display as the commission rate may change over time.
 - Coupon creation via BC API: `POST /v3/coupons` with `{ code, type: "percentage_discount", amount: X, applies_to: { entity: "products", ids: [] } }` — use `applies_to.entity = "order"` for a store-wide discount.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/webhook-handlers/order-created.ts` — handler that extracts `coupon_code` and creates an `InfluencerOrder` if matched.
 
@@ -3748,8 +3785,8 @@ model InfluencerOrder {
 - `store/payment/*/failed` (if available)
 - `GET /v2/users` — list staff for routing config
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model NotifRoute {
   id           String   @id @default(cuid())
   storeHash    String
@@ -3784,7 +3821,7 @@ model NotifLog {
 - Notification summary: generate a human-readable summary per event type: "New order #1234 from John Smith — $149.00" for `store/order/created`. Keep a summary template per scope in `lib/notification-summaries.ts`.
 - Deduplication: if the same event triggers multiple routes for the same staff member within 1 minute, batch them into a single notification to avoid flooding.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/notification-summaries.ts` — map of BC webhook scope → template function `(payload) → string`.
 
@@ -3803,8 +3840,8 @@ model NotifLog {
 - `GET /v3/customers?email:in={}` — link quote to existing customer
 - `GET /v3/catalog/products/{id}/variants` — validate product/variant IDs before cart creation
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Quote {
   id           String    @id @default(cuid())
   storeHash    String
@@ -3832,17 +3869,17 @@ model Quote {
 **Implementation notes:**
 - Agreed price override: BC does not allow custom prices on normal products via the cart API. To apply a quoted price that differs from the catalog price, either: (a) create a temporary coupon for the difference, (b) use BC's custom line items (`custom_items` in the cart payload), or (c) temporarily update the product's `sale_price` and revert after checkout. Approach (b) is cleanest — custom line items bypass catalog pricing.
 - Cart link expiry: `POST /v3/carts/{id}/redirect_urls` returns a URL valid for 24 hours. If the quote is sent and the customer doesn't act, the cron job re-generates the URL when they request it again.
-- Reference number: auto-generate as `Q-{YYYY}-{zero-padded sequence}`. Store and increment the sequence in a dedicated Prisma model.
+- Reference number: auto-generate as `Q-{YYYY}-{zero-padded sequence}`. Store and increment the sequence in a dedicated Drizzle table.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
-**Start with:** `lib/services/quotes.ts` — Prisma CRUD plus `convertToCart(quote, accessToken) → { cartId, checkoutUrl }`.
+**Start with:** `lib/services/quotes.ts` — Drizzle repository CRUD plus `convertToCart(quote, accessToken) → { cartId, checkoutUrl }`.
 
 ---
 
 ### 85. Account Statement Generator
 
-**`apps/account-statements/`** | Railway + Postgres + R2 | Free (on-demand) · $19/mo Pro (automated monthly, custom branding, email delivery)
+**`apps/account-statements/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (on-demand) · $19/mo Pro (automated monthly, custom branding, email delivery)
 
 **Purpose:** Generate branded PDF account statements for B2B customers showing their order history, amounts due, payments made, and net terms balance for a given period. B2B merchants extending credit need to send periodic statements; doing this manually from BC is time-consuming. Pro automates monthly statement generation and email delivery.
 
@@ -3851,8 +3888,8 @@ model Quote {
 - `GET /v2/orders/{id}` — order totals and payment status
 - `GET /v3/customers/{id}` — customer name, company, address
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Statement {
   id            String    @id @default(cuid())
   storeHash     String
@@ -3881,7 +3918,7 @@ model Statement {
 - Balance due calculation: BC does not have a native "amount paid vs invoiced" concept for B2B credit. Approximate: mark an order as "paid" if its status is `Completed` or `Shipped` with a `payment_method` that is not "Net Terms". This is a simplification — document the caveat.
 - If using the Net Terms / PO Manager app (high difficulty, app 113), integrate directly to get accurate balance data.
 
-**Monorepo fit:** Standard Railway + R2 + Puppeteer. Add `puppeteer` as a Railway dependency.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2 + Puppeteer. Add `puppeteer` as a Railway dependency.
 
 **Start with:** `lib/pdf/statement-renderer.ts` — function that accepts a `StatementData` object and returns a PDF `Buffer` via Puppeteer.
 
@@ -3889,7 +3926,7 @@ model Statement {
 
 ### 86. Custom PDF Invoice Builder
 
-**`apps/pdf-invoices/`** | Railway + Postgres + R2 | Free (basic template) · $19/mo Pro (custom branding, per-customer templates, auto-attach to order email)
+**`apps/pdf-invoices/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (basic template) · $19/mo Pro (custom branding, per-customer templates, auto-attach to order email)
 
 **Purpose:** Generate branded PDF invoices for BC orders with full line-item detail, tax breakdown, PO number, payment terms, and company branding. BC's native order emails contain plain text summaries — no proper invoice PDF. This app auto-generates invoices on order creation and makes them downloadable from BC admin and optionally attaches them to order confirmation emails.
 
@@ -3901,8 +3938,8 @@ model Statement {
 - `GET /v2/orders/{id}/coupons` — applied discounts
 - `GET /v2/store` — store name, address, logo
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Invoice {
   id          String    @id @default(cuid())
   storeHash   String
@@ -3930,14 +3967,14 @@ model InvoiceConfig {
 - Invoice config — logo upload (→ R2), company name and address, footer note, payment terms text, invoice number prefix and start number
 - Per-order invoice panel — summary + download PDF (accessible from order detail)
 
-**Webhooks:** `store/order/created` — auto-generate invoice PDF, store in R2, log in Prisma.
+**Webhooks:** `store/order/created` — auto-generate invoice PDF, store in R2, log through Drizzle.
 
 **Implementation notes:**
 - Invoice number: increment `InvoiceConfig.nextNumber` in a Postgres transaction when generating a new invoice to prevent race conditions on concurrent webhook delivery.
 - PDF layout: header with logo + company address; "Bill To" section (customer billing address); order summary table (description, qty, unit price, subtotal); tax lines; coupon/discount lines; grand total; footer with payment terms and invoice number. Render as HTML → PDF via Puppeteer.
 - Auto-attach to order email (Pro): BC does not have a native email attachment API. Instead, include the R2 PDF URL as a download link in a BC `staff_notes` update (`PUT /v2/orders/{id}`) and optionally send a separate email with the PDF link via Resend.
 
-**Monorepo fit:** Standard Railway + R2 + Puppeteer. Shares PDF generation infrastructure with Account Statement Generator (app 85) — extract to `packages/pdf-renderer/`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2 + Puppeteer. Shares PDF generation infrastructure with Account Statement Generator (app 85) — extract to `packages/pdf-renderer/`.
 
 **Start with:** `lib/pdf/invoice-renderer.ts` — function that accepts order detail and config and returns a PDF `Buffer`.
 
@@ -3945,7 +3982,7 @@ model InvoiceConfig {
 
 ### 87. Storefront Backup
 
-**`apps/backup/`** | Railway + Postgres + R2 | Free (manual backup, 3 snapshots) · $19/mo Pro (scheduled, unlimited snapshots, selective restore)
+**`apps/backup/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (manual backup, 3 snapshots) · $19/mo Pro (scheduled, unlimited snapshots, selective restore)
 
 **Purpose:** Snapshot a store's content — products, categories, pages, blog posts, redirects, and theme settings — to R2 as structured JSON. On demand restore of individual resources or full sections. Protects against accidental bulk deletes, bad imports, or botched theme edits. Pro adds scheduled daily backups and selective per-resource restore.
 
@@ -3958,8 +3995,8 @@ model InvoiceConfig {
 - `GET /v3/themes/{uuid}/configurations/active` — theme config snapshot
 - All corresponding `POST/PUT` endpoints — for restore
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model BackupSnapshot {
   id           String   @id @default(cuid())
   storeHash    String
@@ -3997,7 +4034,7 @@ model RestoreJob {
 - Restore strategy: for each resource in the snapshot, attempt `PUT` first (update existing), fall back to `POST` (create new). Match by `id` for existing resources. Log failures to `RestoreJob`.
 - Selective restore (Pro): let the merchant select specific products/pages from the snapshot diff — not just whole sections. This requires parsing the snapshot and rendering a selectable diff table.
 
-**Monorepo fit:** Standard Railway + R2. Multipart R2 upload pattern — document in `knowledge/infra/r2-uploads.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2. Multipart R2 upload pattern — document in `knowledge/infra/r2-uploads.md`.
 
 **Start with:** `lib/backup-runner.ts` — orchestrates paginated BC fetches per section and writes to R2.
 
@@ -4016,8 +4053,8 @@ model RestoreJob {
 - `GET /v3/catalog/products/{id}?include=images` — product detail for admin display
 - `POST /v3/content/scripts` — inject "Share wishlist" button (Pro)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model WishlistSnapshot {
   id          String   @id @default(cuid())
   storeHash   String
@@ -4050,7 +4087,7 @@ model WishlistReminder {
 - "Low stock but high demand" flag: cross-reference top-wishlisted products with their current BC `inventory_level`. Products with more wish-listers than inventory units are flagged — these should be restocked first.
 - Share wishlist (Pro): inject a "Share" button that generates a public URL at `/wishlist/{token}` showing the customer's public wishlist items.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/wishlists.ts` — typed wrappers for BC Wishlists API plus `aggregateDemand(wishlists) → Map<productId, count>`.
 
@@ -4068,8 +4105,8 @@ model WishlistReminder {
 - `GET /v3/catalog/products/{id}/variants` — validate products still exist before restore
 - `POST /v3/content/scripts` — inject "Save cart" button into the storefront cart page
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model SavedCart {
   id           String   @id @default(cuid())
   storeHash    String
@@ -4094,13 +4131,13 @@ model SavedCart {
 **Webhooks:** None.
 
 **Implementation notes:**
-- Cart snapshot: when the customer saves a cart, fetch `GET /v3/carts/{cartId}` from BC to get current line items, then store `[{ productId, variantId, quantity }]` in Prisma. Do not store the BC `cartId` — carts expire after 30 days.
+- Cart snapshot: when the customer saves a cart, fetch `GET /v3/carts/{cartId}` from BC to get current line items, then store `[{ productId, variantId, quantity }]` through Drizzle. Do not store the BC `cartId` — carts expire after 30 days.
 - Cart restore: create a new BC cart via `POST /v3/carts` with the saved line items. Validate each product/variant still exists and is available before attempting. Unavailable items are skipped with a warning message.
 - The "Save this cart" button reads the BC cart ID from `window.BCData.cart_id` (available on storefront cart pages for logged-in customers). Send this to `/api/saved-carts/save` which then fetches the cart server-side.
 
-**Monorepo fit:** Standard Railway embed pattern. Two public storefront routes.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Two public storefront routes.
 
-**Start with:** `lib/services/saved-carts.ts` — Prisma CRUD plus `restoreCart(savedCart, accessToken) → { cartId, checkoutUrl }`.
+**Start with:** `lib/services/saved-carts.ts` — Drizzle repository CRUD plus `restoreCart(savedCart, accessToken) → { cartId, checkoutUrl }`.
 
 ---
 
@@ -4115,8 +4152,8 @@ model SavedCart {
 - `GET /v3/customers/{id}` — customer name, email, group
 - `GET /v2/orders?customer_id={id}&limit=1` — check if customer has placed an order (for conditional steps)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model WelcomeSequence {
   id        String  @id @default(cuid())
   storeHash String  @unique
@@ -4147,7 +4184,7 @@ model WelcomeQueueItem {
 - Unsubscribe: include an unsubscribe link in every email (same JWT-signed mechanism as Review Request app). On click, set all remaining `WelcomeQueueItem` records for that customer to `status = 'unsubscribed'`.
 - The first step (`delayDays: 0`) fires immediately on registration — the webhook handler sends it inline (not deferred to cron) to ensure the welcome email arrives promptly.
 
-**Monorepo fit:** Standard Railway embed pattern. Email infrastructure shared with Review Request (app 52) and Restock Notifications (app 43) — consider a shared `packages/email-sender/` once three apps use it.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Email infrastructure shared with Review Request (app 52) and Restock Notifications (app 43) — consider a shared `packages/email-sender/` once three apps use it.
 
 **Start with:** `lib/cron/welcome-sender.ts` — cron handler that queries due queue items and dispatches emails with condition checks.
 
@@ -4155,7 +4192,7 @@ model WelcomeQueueItem {
 
 ### 91. Bulk Image Uploader
 
-**`apps/bulk-images/`** | Railway + Postgres + R2 | Free (up to 100 images/run) · $19/mo Pro (unlimited, ZIP upload, auto-match by SKU)
+**`apps/bulk-images/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (up to 100 images/run) · $19/mo Pro (unlimited, ZIP upload, auto-match by SKU)
 
 **Purpose:** Mass-upload images to BC products from a ZIP file or URL list. After importing a catalog via CSV, merchants are left with products that have no images — they must add images one by one in BC's UI. This app accepts a ZIP of images, extracts them, attempts to match each file to a product by SKU or filename convention, and uploads to BC.
 
@@ -4164,8 +4201,8 @@ model WelcomeQueueItem {
 - `POST /v3/catalog/products/{id}/images` — upload image (multipart)
 - `PUT /v3/catalog/products/{id}/images/{imageId}` — set `is_thumbnail`, `sort_order`
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model UploadJob {
   id            String   @id @default(cuid())
   storeHash     String
@@ -4196,7 +4233,7 @@ model UploadJob {
 - BC image upload is multipart — pass the image `Buffer` as a `FormData` field. Set `is_thumbnail: true` on the first image per product if the product currently has zero images.
 - Run in a Railway background job — large ZIPs can take minutes.
 
-**Monorepo fit:** Standard Railway + R2. ZIP staging in R2 then stream-extract pattern — document in `knowledge/infra/r2-uploads.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2. ZIP staging in R2 then stream-extract pattern — document in `knowledge/infra/r2-uploads.md`.
 
 **Start with:** `lib/image-matcher.ts` — pure function `matchFilename(filename, products[]) → { productId, variantId } | null`.
 
@@ -4204,7 +4241,7 @@ model UploadJob {
 
 ### 92. Image Optimizer
 
-**`apps/image-optimizer/`** | Railway + Postgres + R2 | Free (up to 50 images) · $19/mo Pro (unlimited, scheduled runs, WebP conversion)
+**`apps/image-optimizer/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (up to 50 images) · $19/mo Pro (unlimited, scheduled runs, WebP conversion)
 
 **Purpose:** Compress and resize product images to reduce page load times and CDN costs. BC does not compress images on upload. Merchants with large catalogs often have 5–10 MB product images that slow their storefront. This app fetches product images from BC, runs them through Sharp, re-uploads optimised versions, and reports the size savings.
 
@@ -4213,8 +4250,8 @@ model UploadJob {
 - `POST /v3/catalog/products/{id}/images` — re-upload optimised image
 - `DELETE /v3/catalog/products/{id}/images/{imageId}` — remove original after confirming optimised upload succeeded
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model OptimizationRun {
   id              String   @id @default(cuid())
   storeHash       String
@@ -4254,7 +4291,7 @@ model ImageOptLog {
 - Skip threshold: if an image is already under 100 KB, skip it to avoid unnecessary processing and API calls.
 - Download original: fetch the BC CDN URL as an `ArrayBuffer`. BC CDN URLs do not require authentication.
 
-**Monorepo fit:** Standard Railway + R2 (temporary staging). Add `sharp` to package dependencies (native module — Railway handles this fine).
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2 (temporary staging). Add `sharp` to package dependencies (native module — Railway handles this fine).
 
 **Start with:** `lib/image-processor.ts` — function that accepts an image `Buffer` + config and returns an optimised `Buffer` + format + size stats.
 
@@ -4262,7 +4299,7 @@ model ImageOptLog {
 
 ### 93. Digital Asset Manager
 
-**`apps/dam/`** | Railway + Postgres + R2 | Free (500 MB storage) · $29/mo Pro (unlimited storage, team sharing, tagging, version history)
+**`apps/dam/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (500 MB storage) · $29/mo Pro (unlimited storage, team sharing, tagging, version history)
 
 **Purpose:** A central repository for store marketing assets — product photos, brand logos, banners, campaign images, style guides. Staff upload assets once; everyone on the team can find and download them without rummaging through shared drives. Assets are stored in R2 and catalogued in Postgres with tags, folders, and usage links.
 
@@ -4270,8 +4307,8 @@ model ImageOptLog {
 - `GET /v2/store` — store name for branding
 - No BC catalog API required — this is a standalone asset store within the BC admin embed
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Asset {
   id          String    @id @default(cuid())
   storeHash   String
@@ -4318,7 +4355,7 @@ model AssetVersion {
 - Image preview: for images under 2 MB, render inline with `<img src={publicUrl}>`. For larger images or non-image files, show a file icon with filename and size.
 - Pro version history: on re-upload of an existing asset (same filename in same folder), save the old R2 key to `AssetVersion` and increment `version` on the `Asset` record.
 
-**Monorepo fit:** Standard Railway + R2. Pre-signed upload pattern documented from app 22 and 40.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2. Pre-signed upload pattern documented from app 22 and 40.
 
 **Start with:** `app/api/dam/presign/route.ts` — generates R2 pre-signed PUT URL with quota check.
 
@@ -4326,7 +4363,7 @@ model AssetVersion {
 
 ### 94. Product Feed Generator
 
-**`apps/product-feeds/`** | Railway + Postgres + R2 | Free (Google Shopping, manual refresh) · $19/mo Pro (Meta catalog, Pinterest, scheduled refresh, custom field mapping)
+**`apps/product-feeds/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (Google Shopping, manual refresh) · $19/mo Pro (Meta catalog, Pinterest, scheduled refresh, custom field mapping)
 
 **Purpose:** Generate and host product feed files for Google Shopping, Meta (Facebook/Instagram) catalog, and Pinterest. BC has no native feed generator. Merchants currently use third-party apps or export CSVs manually. This app fetches the full catalog, maps fields to the required feed format, writes the XML/CSV to R2, and exposes a public URL the channel can pull from on a schedule.
 
@@ -4336,8 +4373,8 @@ model AssetVersion {
 - `GET /v3/catalog/brands` — brand for `brand` field
 - `GET /v2/store` — currency, store URL
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model FeedConfig {
   id            String    @id @default(cuid())
   storeHash     String
@@ -4375,7 +4412,7 @@ model FeedGenLog {
 - For large catalogs, paginate BC API and stream the XML incrementally using a `TransformStream` writer to R2 multipart upload — do not accumulate all products in memory before writing.
 - Meta catalog format is CSV with specific columns. Pinterest uses an RSS-style XML. Each format is a separate generator in `lib/feed-generators/`.
 
-**Monorepo fit:** Standard Railway + R2. R2 multipart streaming write — document in `knowledge/infra/r2-uploads.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2. R2 multipart streaming write — document in `knowledge/infra/r2-uploads.md`.
 
 **Start with:** `lib/feed-generators/google-shopping.ts` — function that accepts a paginated product stream and writes Google Shopping XML to a `WritableStream`.
 
@@ -4428,7 +4465,7 @@ CREATE TABLE sold_cache (
 - "Y sold" count: the CF Cron Trigger runs `GET /v2/orders?min_date_created={window}&limit=250` for each active store, flattens line items, groups by product ID, and upserts `sold_cache` in D1. The storefront script fetches `/api/proof/sold?productId={id}&store={hash}` which reads D1 — fast CF edge response.
 - "Only Z left": the script calls `/api/proof/stock?productId={id}&store={hash}` which proxies `GET /v3/catalog/products/{id}` and returns `inventory_level`. Cache at CF edge for 2 minutes.
 
-**Monorepo fit:** CF + D1 + Cron Trigger. Script injection pattern.
+**Monorepo fit:** Workers + Hyperdrive + Postgres + Cron Trigger. Script injection pattern.
 
 **Start with:** `lib/social-proof-script.ts` — storefront IIFE that fetches signals and injects DOM elements near the ATC button.
 
@@ -4444,8 +4481,8 @@ CREATE TABLE sold_cache (
 - `POST /v3/content/scripts` — inject the delivery estimate script
 - `GET /v2/shipping/zones` — zones for per-region estimates (Pro)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model DeliveryConfig {
   id              String  @id @default(cuid())
   storeHash       String  @unique
@@ -4482,7 +4519,7 @@ model CarrierRule {
 - Date arithmetic: skip weekends and holiday dates. Implement a `addBusinessDays(date, days, holidays[]) → Date` function in the script. The holiday list is injected into the script at injection time (not fetched at runtime) to keep the widget self-contained.
 - The widget injects a `<span>` near the ATC button: "Estimated delivery: {minDate} – {maxDate}". Format dates with `Intl.DateTimeFormat`.
 
-**Monorepo fit:** Standard Railway embed pattern. Storefront config endpoint is public — document in `docs/public-routes.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Storefront config endpoint is public — document in `docs/public-routes.md`.
 
 **Start with:** `lib/delivery-calculator.ts` — pure function `estimateDelivery(config, now) → { earliest: Date, latest: Date }`.
 
@@ -4500,8 +4537,8 @@ model CarrierRule {
 - `GET /v3/customer-groups` — groups list to configure Pending and Approved group IDs
 - `GET /v3/customers/{id}` — customer detail for admin review
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ApprovalRequest {
   id            String    @id @default(cuid())
   storeHash     String
@@ -4541,7 +4578,7 @@ model ApprovalConfig {
 - Merchant email notification on new request: send via Resend with customer name, email, company, and a direct link into the approval queue.
 - Rejection: move customer to the "Rejected" group and send a rejection email to the customer with optional notes.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/webhook-handlers/customer-created.ts` — handler that creates `ApprovalRequest`, runs auto-approve rules, and sends notifications.
 
@@ -4564,8 +4601,8 @@ model ApprovalConfig {
 - EasyPost `POST /v2/shipments` — get rates and purchase label
 - EasyPost `GET /v2/trackers` — poll tracking events
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ShipmentRecord {
   id             String    @id @default(cuid())
   storeHash      String
@@ -4597,7 +4634,7 @@ model ShipmentRecord {
 - Weight accumulation: sum `weight × quantity` for all line items. If products have no weight set, prompt the merchant to enter package weight manually.
 - After label purchase, call `POST /v2/orders/{id}/shipments` with `{ tracking_number, shipping_provider, tracking_carrier }` to create the BC shipment record. This triggers BC's native shipping notification email to the customer.
 
-**Monorepo fit:** Standard Railway embed pattern. Add `EASYPOST_API_KEY` to `.env.example`. Pattern shared with Carrier Rate Comparator (app 58) — consider a shared `packages/easypost-client/`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Add `EASYPOST_API_KEY` to `.env.example`. Pattern shared with Carrier Rate Comparator (app 58) — consider a shared `packages/easypost-client/`.
 
 **Start with:** `lib/services/easypost.ts` — shared EasyPost client (also used by app 58). Extend with `purchaseLabel(shipmentId, rateId)`.
 
@@ -4615,8 +4652,8 @@ model ShipmentRecord {
 - `store/order/created` webhook — log the donation amount from the order
 - `GET /v2/orders/{id}` — order total to calculate round-up amount
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model DonationConfig {
   storeHash    String  @id
   charityName  String
@@ -4651,7 +4688,7 @@ model DonationLog {
 - Donation detection on webhook: the `store/order/created` payload includes line items. Identify the donation by the custom item name prefix "Donation to". Extract the amount and log it.
 - BC does not have a native "charity" line item concept — the round-up amount appears as a regular line item. This means it is taxable in some jurisdictions — surface a disclaimer.
 
-**Monorepo fit:** Standard Railway embed pattern. Checkout SDK pattern from app 46.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Checkout SDK pattern from app 46.
 
 **Start with:** `lib/checkout-sdk-donation-script.ts` — Checkout SDK extension that manages the round-up checkbox and custom line item.
 
@@ -4669,8 +4706,8 @@ model DonationLog {
 - `GET /v3/channels` — channel names for breakdown
 - `store/order/statusUpdated` webhook — keep data current as orders arrive
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model OrderFact {
   id           String   @id @default(cuid())
   storeHash    String
@@ -4714,7 +4751,7 @@ model LineItemFact {
 - Query performance: all dashboard queries run against Postgres with indexes on `(storeHash, orderedAt)` and `(storeHash, productId)`. Do not query BC API at dashboard view time — always read from Postgres.
 - Currency handling: store revenue in the original currency. If the store has multiple currencies, normalise to the store's default currency using the exchange rate at order time (from `GET /v2/orders/{id}` `currency_exchange_rate` field).
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/analytics/order-importer.ts` — paginated BC order pull that upserts `OrderFact` and `LineItemFact` records.
 
@@ -4737,8 +4774,8 @@ model LineItemFact {
 - `PUT /v3/catalog/products/{id}/variants/{id}` — update component inventory on bundle purchase
 - `store/product/inventory/updated` — detect when a component goes out of stock
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Bundle {
   id            String  @id @default(cuid())
   storeHash     String
@@ -4773,7 +4810,7 @@ model BundleComponent {
 - The bundle BC product is a real BC product (purchasable, has its own SKU, image, description) — it just has no independent inventory. The app manages the inventory figure by writing to the BC product's `inventory_level` field whenever a component changes.
 - Race condition risk: two customers purchasing the last bundle simultaneously. Mitigate with a Postgres advisory lock on the bundle ID during the inventory decrement webhook handler.
 
-**Monorepo fit:** Standard Railway embed pattern. Inventory management is the hardest part — plan for eventual consistency.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Inventory management is the hardest part — plan for eventual consistency.
 
 **Start with:** `lib/services/bundle-inventory.ts` — computes available bundle quantity from component inventory and updates BC.
 
@@ -4791,8 +4828,8 @@ model BundleComponent {
 - `PUT /v2/pages/{id}` — update page content (compiled HTML from editor)
 - `DELETE /v2/pages/{id}` — delete
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model PageDraft {
   id          String   @id @default(cuid())
   storeHash   String
@@ -4830,7 +4867,7 @@ model PageVersion {
 - The editor canvas uses `@dnd-kit/sortable` for drag-to-reorder components. Prop editing uses a dynamically-generated form based on each component's prop schema.
 - This app intentionally does not use a headless CMS — all data stays in Postgres. If the merchant also uses the Payload CMS, content can be imported via the CMS REST API as a Pro feature.
 
-**Monorepo fit:** Standard Railway embed pattern. Component template system is a new pattern — document in `docs/page-components.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Component template system is a new pattern — document in `docs/page-components.md`.
 
 **Start with:** `lib/page-components/index.ts` — registry of component types with their `renderHtml` and `defaultProps` exports.
 
@@ -4848,8 +4885,8 @@ model PageVersion {
 - `GET /v3/catalog/categories` — category list for category-specific facet rules (Pro)
 - `GET /v3/catalog/options` — option sets that can become facets
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model FacetSnapshot {
   id          String   @id @default(cuid())
   storeHash   String
@@ -4873,7 +4910,7 @@ model FacetSnapshot {
 - The snapshot feature (using Postgres) is critical here — BC has no undo. Always save a `FacetSnapshot` immediately before any `PUT` operation.
 - This app has a high risk of breaking the storefront if misconfigured. Surface a prominent warning and always show "Restore last snapshot" prominently.
 
-**Monorepo fit:** Standard Railway embed pattern. Snapshot pattern shared with Theme Settings Manager (app 36).
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Snapshot pattern shared with Theme Settings Manager (app 36).
 
 **Start with:** `lib/services/search-config.ts` — typed wrapper for `GET/PUT /v3/catalog/search` with snapshot creation on every PUT.
 
@@ -4891,8 +4928,8 @@ model FacetSnapshot {
 - `POST /v3/content/scripts` — inject the cart-watching script
 - `GET /v3/customer-groups` — group targeting (Pro)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model GiftRule {
   id              String   @id @default(cuid())
   storeHash       String
@@ -4921,7 +4958,7 @@ model GiftRule {
 - If cart manipulation is preferred (gift appears in cart): use `checkoutService.addLineItems` from the Checkout SDK. This requires the Checkout SDK pattern (app 46) and adds significant complexity for handling gift removal.
 - Railway is required for persistent rule and promotion management.
 
-**Monorepo fit:** Standard Railway embed pattern. BC Promotions API is a new surface — document in `knowledge/bigcommerce/promotions-api.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. BC Promotions API is a new surface — document in `knowledge/bigcommerce/promotions-api.md`.
 
 **Start with:** `lib/services/gift-rules.ts` — CRUD plus `activateRule(rule, accessToken)` which creates the BC promotion and links the ID.
 
@@ -4939,8 +4976,8 @@ model GiftRule {
 - `POST /v3/content/widgets` — place on PDP and cart page regions
 - `GET /v3/catalog/products?limit=250` — product picker for rule building
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model UpsellRule {
   id              String   @id @default(cuid())
   storeHash       String
@@ -4966,7 +5003,7 @@ model UpsellRule {
 - Cart-level triggers require the widget to read the current cart contents. On cart page, use `window.BCData.cart_data.line_items` to extract current product IDs, then pass them to the recommendations endpoint.
 - Analytics (Pro): log widget impressions and click events via `navigator.sendBeacon`. Match orders containing recommended products using `store/order/created` webhook — check if any line items were previously surfaced as recommendations within the last session.
 
-**Monorepo fit:** Standard Railway embed pattern. Widget pattern from `apps/widgets/`. Recommendation endpoint is a semi-public route (no BC session needed, store-scoped) — document in `docs/public-routes.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Widget pattern from `apps/widgets/`. Recommendation endpoint is a semi-public route (no BC session needed, store-scoped) — document in `docs/public-routes.md`.
 
 **Start with:** `lib/rule-evaluator.ts` — function that accepts a context `{ productId, cartProductIds, cartValue }` and a rules array, returns matching recommended product IDs.
 
@@ -4984,8 +5021,8 @@ model UpsellRule {
 - `POST /v2/orders/{id}/metafields` — store selected date
 - `GET /v2/orders?status_id=11&limit=100` — orders in fulfilment dashboard
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model DeliveryPickerConfig {
   storeHash        String  @id
   leadTimeDays     Int     @default(1)
@@ -5018,7 +5055,7 @@ model DeliveryBooking {
 - Available dates computation: start from `today + leadTimeDays`, filter out weekends (if configured) and blackout dates, allow up to `maxDaysAhead` days from today. Compute client-side in the Checkout SDK script.
 - Timing problem: the Checkout SDK cannot write BC order metafields directly (no auth token in browser). Instead, the Checkout SDK POSTs the selected date to `/api/delivery/pending` (public, keyed by cart ID) before payment. The `store/order/created` webhook reads this and writes the metafield server-side.
 
-**Monorepo fit:** Standard Railway embed pattern. Checkout SDK pattern from apps 46 and 99. Cart-to-order data bridging pattern — document in `knowledge/bigcommerce/checkout-sdk.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Checkout SDK pattern from apps 46 and 99. Cart-to-order data bridging pattern — document in `knowledge/bigcommerce/checkout-sdk.md`.
 
 **Start with:** `lib/checkout-sdk-datepicker-script.ts` — Checkout SDK extension with date picker and `sessionStorage`/pending-POST pattern.
 
@@ -5026,7 +5063,7 @@ model DeliveryBooking {
 
 ### 107. RMA / Returns Manager
 
-**`apps/returns/`** | Railway + Postgres + R2 | Free (manual returns) · $49/mo Pro (self-service portal, automated rules, label generation)
+**`apps/returns/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Free (manual returns) · $49/mo Pro (self-service portal, automated rules, label generation)
 
 **Purpose:** A structured returns and RMA workflow for BC merchants. Customers submit return requests via a self-service portal; the merchant reviews and approves/rejects; approved returns trigger label generation (via EasyPost) and a refund or exchange. Replaces email-based return coordination with a trackable system.
 
@@ -5037,8 +5074,8 @@ model DeliveryBooking {
 - `POST /v2/orders/{id}/shipments` — log return shipment tracking
 - `PUT /v2/orders/{id}` — update order status
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ReturnRequest {
   id             String    @id @default(cuid())
   storeHash      String
@@ -5075,9 +5112,9 @@ model ReturnRequest {
 - Refund issuance (Pro): BC `POST /v2/orders/{id}/refunds` accepts `{ items, shipping_amount, reason }`. Match return items to BC order product IDs. This requires the order to have a payment method that supports refunds via BC (not all do).
 - Return label: generate via EasyPost (same integration as app 98) with the customer's address as `from` and the store's address as `to`. Send the label URL to the customer via email.
 
-**Monorepo fit:** Standard Railway + R2 + EasyPost. Customer portal is a public-facing route — document in `docs/public-routes.md`. Shares EasyPost client with app 98.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres + R2 + EasyPost. Customer portal is a public-facing route — document in `docs/public-routes.md`. Shares EasyPost client with app 98.
 
-**Start with:** `lib/services/returns.ts` — Prisma CRUD for `ReturnRequest` plus `checkEligibility(orderId, windowDays)`.
+**Start with:** `lib/services/returns.ts` — Drizzle repository CRUD for `ReturnRequest` plus `checkEligibility(orderId, windowDays)`.
 
 ---
 
@@ -5094,8 +5131,8 @@ model ReturnRequest {
 - `POST /v3/customer-groups` — create BC group for segment
 - `PUT /v3/customers` — bulk update customers' group assignment
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Segment {
   id          String   @id @default(cuid())
   storeHash   String
@@ -5130,7 +5167,7 @@ model SegmentMember {
 - Rule evaluation: each rule is a predicate function in `lib/segment-rules.ts`. Compose rules with AND/OR logic against a customer's aggregated order metrics. Pre-aggregate metrics per customer in a `CustomerMetrics` table to avoid full-table scans on every segment run.
 - BC group sync: after computing segment members, diff against `SegmentMember` to find additions and removals. Batch-update customer groups via `PUT /v3/customers` (accepts array of `{ id, customer_group_id }`).
 
-**Monorepo fit:** Standard Railway embed pattern. `OrderFact` data sharing — consider `packages/order-facts/` after both Sales Dashboard and Segmenter are built.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. `OrderFact` data sharing — consider `packages/order-facts/` after both Sales Dashboard and Segmenter are built.
 
 **Start with:** `lib/segment-rules.ts` — rule predicate functions and `evaluateSegment(rules, customerMetrics[]) → customerId[]`.
 
@@ -5148,8 +5185,8 @@ model SegmentMember {
 - `GET /v2/orders/{id}/products` — line items for product/category rules
 - `PUT /v2/orders/{id}` — add fulfilment routing as staff_notes or metafield
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model FulfillmentRule {
   id              String   @id @default(cuid())
   storeHash       String
@@ -5185,7 +5222,7 @@ model FulfillmentEvent {
 - Priority ordering: evaluate rules from highest priority (lowest `priority` number) to lowest. Stop on first match by default; "evaluate all" mode as a per-rule toggle.
 - Error handling: if the webhook fires and the 3PL endpoint returns non-200, log the failure in `FulfillmentEvent` and retry up to 3 times with exponential backoff.
 
-**Monorepo fit:** Standard Railway embed pattern. Rule engine is shared — extract to `packages/rule-engine/` after apps 38, 105, and 109 are built.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Rule engine is shared — extract to `packages/rule-engine/` after apps 38, 105, and 109 are built.
 
 **Start with:** Extend `lib/rule-engine.ts` from app 38 to support fulfillment-specific fields, then `lib/services/fulfillment-rules.ts`.
 
@@ -5205,8 +5242,8 @@ model FulfillmentEvent {
 - `store/customer/created` webhook — intercept wholesale account applications
 - `POST /v3/content/scripts` — inject wholesale portal UI
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model WholesaleTier {
   id           String  @id @default(cuid())
   storeHash    String
@@ -5246,7 +5283,7 @@ model WholesaleApplication {
 - Price list assignment: when a customer is approved and assigned to a tier, `PUT /v3/customers/{id}` to set their `customer_group_id` to the tier's BC group. BC automatically applies the price list linked to that group.
 - This is the most complex single-app — build it after Account Approval Flow (97) and Channel-Specific Pricing (49) are complete and well-tested, as it combines both patterns.
 
-**Monorepo fit:** Standard Railway embed pattern. Combines patterns from apps 49, 84, 97.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Combines patterns from apps 49, 84, 97.
 
 **Start with:** `lib/services/wholesale-tiers.ts` — CRUD for `WholesaleTier` plus `assignCustomerToTier(customerId, tier, accessToken)`.
 
@@ -5264,8 +5301,8 @@ model WholesaleApplication {
 - `GET /v3/customers/{id}` — check customer group / approval status
 - `POST /v2/orders/{id}/payment_actions` — capture/void where supported
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model NetTermsAccount {
   id           String   @id @default(cuid())
   storeHash    String
@@ -5307,7 +5344,7 @@ model Invoice {
 - BC payment status: BC marks orders as "Awaiting Payment" by default when no payment is captured — leave this and only update to "Paid" when `Invoice.paidAt` is set.
 - Credit limit enforcement: on `store/order/created`, sum unpaid invoices + new order amount; if over limit, reject (can't cancel the order via API — instead notify merchant immediately so they can manually cancel).
 
-**Monorepo fit:** Standard Railway embed pattern. Add `lib/services/invoices.ts` and `lib/jobs/reminder-cron.ts`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Add `lib/services/invoices.ts` and `lib/jobs/reminder-cron.ts`.
 
 **Start with:** `lib/services/invoices.ts` — `createInvoice(orderId, accountId, amount, termsDays)` and `recordPayment(invoiceId, amount)`.
 
@@ -5326,8 +5363,8 @@ model Invoice {
 - `GET /v2/orders` — orders needing fulfilment assignment
 - `PUT /v2/orders/{id}` — set shipping origin (where supported via metafields)
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Transfer {
   id           String   @id @default(cuid())
   storeHash    String
@@ -5355,7 +5392,7 @@ model Transfer {
 - Fulfilment recommendation is read-only — the app surfaces the suggestion; the merchant acts in BC Admin. Future enhancement: use order metafields to record the assigned location.
 - Do not cache inventory levels longer than 60 seconds — BC stock can change from storefront purchases at any time.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/inventory.ts` — `getInventoryMatrix(storeHash, accessToken)` that calls BC locations + items APIs and returns a `Record<variantId, Record<locationId, qty>>` map.
 
@@ -5372,8 +5409,8 @@ model Transfer {
 - `PUT /v3/inventory/items` — increment stock when PO is received
 - `GET /v3/inventory/locations` — target location for receiving
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model PurchaseOrder {
   id           String   @id @default(cuid())
   storeHash    String
@@ -5420,7 +5457,7 @@ model Supplier {
 - PO number generation: `PO-{storeHash.slice(0,4).toUpperCase()}-{YYYYMMDD}-{seq}` — store a per-store sequence counter in a `POSequence` table.
 - Cost prices on PO lines are internal only — never sent to BC.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/po-receive.ts` — `receivePOLines(poId, lines: {lineId, qty}[], locationId, accessToken)` that updates `POLine.receivedQty` and calls BC inventory API in a single transaction.
 
@@ -5437,8 +5474,8 @@ model Supplier {
 - `PUT /v3/catalog/products/{id}` — apply supplier-submitted product data changes (after merchant approval)
 - `GET /v3/inventory/items` — show supplier their current in-store stock levels
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model SupplierUser {
   id         String   @id @default(cuid())
   storeHash  String
@@ -5510,8 +5547,8 @@ model ProductUpdateRequest {
 - `POST /v3/promotions` — create a one-time coupon for point redemption
 - `GET /v3/customers/{id}` — look up current balance before redemption
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model LoyaltyAccount {
   id          String    @id @default(cuid())
   storeHash   String
@@ -5558,7 +5595,7 @@ model EarnRule {
 - Tier recalculation: run nightly Railway cron to recalculate all `LoyaltyAccount.tier` values based on `lifetimePts` thresholds.
 - Points expiry: ledger-based expiry — add a `expiresAt` field to `PointsLedger`; cron job creates negative ledger entries for expired points.
 
-**Monorepo fit:** Standard Railway embed pattern. Potential future extraction: `packages/rule-engine/` for earn rule evaluation.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Potential future extraction: `packages/rule-engine/` for earn rule evaluation.
 
 **Start with:** `lib/services/points.ts` — `awardPoints(storeHash, customerId, orderId, accessToken)` that evaluates active `EarnRule[]`, creates ledger entries, and updates `LoyaltyAccount.points`.
 
@@ -5577,8 +5614,8 @@ model EarnRule {
 - `GET /v3/customers/{id}` — fetch customer email for targeting
 - `POST /v3/coupons` — generate a recovery discount code for step 3 email
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model AbandonedCart {
   id          String   @id @default(cuid())
   storeHash   String
@@ -5629,7 +5666,7 @@ model RecoverySequence {
 - Step scheduling: Railway cron runs every 15 minutes, queries `AbandonedCart` where `recoveredAt IS NULL` and checks whether each step's delay window has elapsed.
 - Pixel tracking: append a `?t={uuid}` to a tracking image in each email; `GET /api/track/open?t={uuid}` sets `openedAt`. Link clicks redirect via `/api/track/click?t={uuid}&url=...`.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/jobs/recovery-scheduler.ts` — the cron function that queries due emails, renders templates, sends via Resend, and creates `RecoveryEmail` records.
 
@@ -5646,8 +5683,8 @@ model RecoverySequence {
 - `DELETE /v3/content/scripts/{uuid}` — remove script when test concludes
 - `GET /v2/orders` — fetch orders to attribute conversions to variants
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Experiment {
   id           String     @id @default(cuid())
   storeHash    String
@@ -5690,7 +5727,7 @@ model Variant {
 - Traffic split weight: the injected JS deterministically assigns users by hashing `visitorId + experimentId` mod 100 against the variant weights — ensures consistent experience across sessions.
 - Script content is generated server-side (`lib/script-builder.ts`) and re-uploaded to BC whenever variant config changes.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/script-builder.ts` — `buildExperimentScript(experiment, variants)` that returns the JS string for injection via BC Script Manager.
 
@@ -5707,8 +5744,8 @@ model Variant {
 - `GET /v3/customers` — customer attributes and created date
 - `GET /v3/customer_groups` — group assignments for segmentation
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model CustomerScore {
   id            String   @id @default(cuid())
   storeHash     String
@@ -5742,7 +5779,7 @@ model CustomerScore {
 - Segment labels map to RFM buckets: Champions (R≥4, F≥4, M≥4), Loyal (R≥3, F≥3), At-Risk (R≤2, F≥3), Lost (R=1), New (F=1, age < 90 days).
 - Nightly recalculation cron: recompute all scores for the store on a 24-hour schedule.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/rfm.ts` — `calculateRFM(orders: BCOrder[], customerId: Int)` returning `{recency, frequency, monetary, segment}`.
 
@@ -5762,8 +5799,8 @@ model CustomerScore {
 - `GET /v3/pricelists/records` — sync price lists
 - All calls made with per-store `access_token` stored in DB
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model SyncConnection {
   id              String   @id @default(cuid())
   sourceStoreHash String
@@ -5801,7 +5838,7 @@ model SyncLog {
 - Rate limiting: BC rate limit is 150 req/min per store. For large catalogues, queue sync jobs with a 500ms inter-request delay (`lib/queue.ts`).
 - Conflict resolution default: source always wins. Future: flag conflicts for manual review.
 
-**Monorepo fit:** Standard Railway embed pattern. The "multi-store" model means one install acts as source; other installs register as destinations. Both sides use the same app.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The "multi-store" model means one install acts as source; other installs register as destinations. Both sides use the same app.
 
 **Start with:** `lib/services/sync.ts` — `syncProduct(sourceProduct, connection, accessToken)` that applies field rules, maps to destination format, and calls the destination BC API.
 
@@ -5820,8 +5857,8 @@ model SyncLog {
 - `POST /v3/content/scripts` — inject subscribe button/widget on product pages
 - `GET /v2/orders/{id}/payment_actions` — check payment status post-creation
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Subscription {
   id               String   @id @default(cuid())
   storeHash        String
@@ -5865,7 +5902,7 @@ model SubscriptionOrder {
 - Storefront widget: injected script adds a "Subscribe & Save" toggle on product pages; on selection, posts to `/api/subscribe` which creates the `Subscription` record. First order is placed immediately; subsequent orders are on schedule.
 - Price lock: store `priceAtSubscribe` and use it for future orders unless the merchant enables "price follows current".
 
-**Monorepo fit:** Standard Railway embed pattern. The Script Manager injection for the storefront widget follows the same pattern as apps 7 and 117.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The Script Manager injection for the storefront widget follows the same pattern as apps 7 and 117.
 
 **Start with:** `lib/jobs/billing-cycle.ts` — `runBillingCycle(storeHash, accessToken)` that queries due subscriptions, calls `POST /v2/orders`, and updates next billing dates.
 
@@ -5882,8 +5919,8 @@ model SubscriptionOrder {
 - `GET /v3/catalog/products` — map search terms to matched product IDs for click attribution
 - `DELETE /v3/content/scripts/{uuid}` — remove on uninstall
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model SearchEvent {
   id          String   @id @default(cuid())
   storeHash   String
@@ -5920,7 +5957,7 @@ model SearchClick {
 - Data retention: delete raw events older than `retentionDays` (configurable, default 90) via cron.
 - GDPR: session IDs are hashed and not linked to customer identity — no PII in the events tables.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `app/api/event/search/route.ts` — non-blocking beacon handler that validates the store JWT, writes a `SearchEvent`, and returns `204` immediately.
 
@@ -5939,8 +5976,8 @@ model SearchClick {
 - `PUT /v3/catalog/categories/products` — bulk-update category sort orders
 - `GET /v2/orders` — revenue data for revenue-based sorting rules
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model MerchandisingRule {
   id          String   @id @default(cuid())
   storeHash   String
@@ -5979,7 +6016,7 @@ model MerchandisingLog {
 - Revenue data is pulled from `GET /v2/orders?min_date_created={30daysAgo}` and aggregated per product before rule evaluation.
 - The rule engine is a strong candidate for extraction to `packages/rule-engine/` once apps 110 and 132 also implement rule evaluation.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/rule-engine.ts` — `applyMerchandisingRule(rule, products, revenueMap)` returning a sorted `number[]` of product IDs.
 
@@ -5998,8 +6035,8 @@ model MerchandisingLog {
 - `GET /v3/pricelists/records` — check if a customer has a price list before quoting
 - `GET /v3/customers/{id}` — customer details for quote creation
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Quote {
   id          String      @id @default(cuid())
   storeHash   String
@@ -6044,7 +6081,7 @@ model QuoteLine {
 - Quote number format: `Q-{storeHash.slice(0,4).toUpperCase()}-{YYYYMMDD}-{seq}`.
 - Custom items pricing note: BC `custom_items` do not trigger inventory decrements — they are price containers. After the resulting order is created, the merchant must fulfil via normal BC process. This is documented as a known limitation.
 
-**Monorepo fit:** Standard Railway embed pattern. The storefront customer-facing quote view at `/quote/{id}` is a public Next.js page (no BC embed gating) — document this in `apps/rfq/CLAUDE.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The storefront customer-facing quote view at `/quote/{id}` is a public Next.js page (no BC embed gating) — document this in `apps/rfq/CLAUDE.md`.
 
 **Start with:** `lib/services/quote.ts` — `createBCCartFromQuote(quote, accessToken)` that maps `QuoteLine[]` to BC `custom_items` and returns the checkout URL.
 
@@ -6063,8 +6100,8 @@ model QuoteLine {
 - `PUT /v3/pricelists/records` — apply rep-specific pricing overrides
 - `GET /v3/catalog/products` — product search for order building
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model SalesRep {
   id        String   @id @default(cuid())
   storeHash String
@@ -6099,7 +6136,7 @@ model RepAccount {
 - Rep authentication: reps log in via the BC admin embed (standard BC OAuth). The `SalesRep` record is linked to the BC admin user ID from the JWT. Manager vs rep role is determined by a flag on `SalesRep`.
 - Custom pricing: rep-overridden prices are passed as `custom_items` in the order — same pattern as app 123 (Quote / RFQ Manager). Do not permanently modify price lists; the override is order-scoped only.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/order-on-behalf.ts` — `placeOrderAsCustomer(customerId, lines, rep, accessToken)` that constructs and submits the BC order with rep attribution metafields.
 
@@ -6117,8 +6154,8 @@ model RepAccount {
 - `GET /v3/storefront/cart` — detect when a registry item is added to cart
 - `store/order/created` (webhook) — mark registry items as purchased on order
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Registry {
   id          String         @id @default(cuid())
   storeHash   String
@@ -6161,7 +6198,8 @@ model RegistryItem {
 - "Add to Registry" button: injected script reads the product ID from `window.bcData` and opens a modal to select which registry to add to (or create new). Calls `POST /api/registry/{id}/items`.
 - Duplicate prevention: if `qtyPurchased >= qtyWanted`, show the item as "Fulfilled" and disable the add-to-cart link on the registry page.
 
-**Monorepo fit:** Standard Railway embed. The public `/registry/` route group deviates — no embed auth, served as plain Next.js. Document in `apps/gift-registry/CLAUDE.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The public `/registry/` route
+group deviates — no embed auth. Document in `apps/gift-registry/CLAUDE.md`.
 
 **Start with:** `lib/services/registry-match.ts` — `matchOrderToRegistries(order, storeHash)` that maps order line items to open registry items and returns increment operations.
 
@@ -6180,8 +6218,8 @@ model RegistryItem {
 - `GET /v2/orders/{id}/refunds` — refund history
 - `GET /v3/customers/{id}/metafields` — stored notes and flags
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model CSNote {
   id         String   @id @default(cuid())
   storeHash  String
@@ -6216,7 +6254,7 @@ model CSFlag {
 - CS notes are stored in Postgres (not BC metafields) for full-text search and agent attribution.
 - Flags are also Postgres-backed. Surface them as coloured badges on the search results and profile header.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/customer360.ts` — `getCustomer360(customerId, storeHash, accessToken)` that fans out to BC APIs in parallel and returns a unified customer profile object.
 
@@ -6233,8 +6271,8 @@ model CSFlag {
 - `GET /v2/orders?customer_id={id}` — attach recent orders to ticket context
 - `GET /v3/customers/{id}` — customer details for ticket
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Ticket {
   id          String    @id @default(cuid())
   storeHash   String
@@ -6277,7 +6315,7 @@ model Reply {
 - Ticket number format: `TICK-{YYYYMMDD}-{seq}`.
 - Simple round-robin assignment: on ticket creation, assign to the agent with the fewest open tickets.
 
-**Monorepo fit:** Standard Railway embed pattern. The storefront form (`/api/tickets` POST endpoint) is a public route — no BC embed auth, validated only by store JWT in the script's request. Document in `apps/helpdesk/CLAUDE.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The storefront form (`/api/tickets` POST endpoint) is a public route — no BC embed auth, validated only by store JWT in the script's request. Document in `apps/helpdesk/CLAUDE.md`.
 
 **Start with:** `lib/services/tickets.ts` — `createTicket(data, storeHash, accessToken)` that looks up the customer in BC by email, creates the Postgres ticket, and sends the merchant notification email.
 
@@ -6296,8 +6334,8 @@ model Reply {
 - `PUT /v3/orders/{id}/metafields` — store `rental_start` / `rental_end` on the BC order
 - `GET /v2/orders` — query existing orders to populate availability calendar
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model RentalProduct {
   id           String    @id @default(cuid())
   storeHash    String
@@ -6337,7 +6375,7 @@ model Booking {
 - Pricing: day rate × (endDate − startDate in days) is passed as the cart line item price via custom item pricing. The BC product's default price is overridden.
 - Buffer days: when checking availability, extend each existing booking's `endDate` by `bufferDays` before overlap detection.
 
-**Monorepo fit:** Standard Railway embed pattern. The `/api/availability/` endpoint is public (no embed auth) — called by the storefront widget. Document in `apps/rentals/CLAUDE.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The `/api/availability/` endpoint is public (no embed auth) — called by the storefront widget. Document in `apps/rentals/CLAUDE.md`.
 
 **Start with:** `lib/services/availability.ts` — `checkAvailability(productId, startDate, endDate)` using a Postgres query that counts overlapping confirmed bookings and compares to `unitCount`.
 
@@ -6355,8 +6393,8 @@ model Booking {
 - `GET /v2/orders/{id}` — fetch order to issue tickets after purchase
 - `POST /v3/content/scripts` — inject event info widget on the product page
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Event {
   id           String   @id @default(cuid())
   storeHash    String
@@ -6398,7 +6436,7 @@ model Ticket {
 - Capacity enforcement: on `store/order/created`, if `ticketsSold + qty > capacity`, do not issue tickets and email merchant. Rely on BC stock quantity (set to `capacity` on product creation) to prevent overselling at checkout.
 - Ticket count per order: one `Ticket` record per unit in the order line (qty 3 = 3 tickets with separate QR codes).
 
-**Monorepo fit:** Standard Railway embed pattern. Puppeteer adds a significant Railway RAM requirement — document `512MB minimum` in `apps/events/CLAUDE.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Puppeteer adds a significant Railway RAM requirement — document `512MB minimum` in `apps/events/CLAUDE.md`.
 
 **Start with:** `lib/services/ticket-issuer.ts` — `issueTickets(orderId, eventId, qty, storeHash, accessToken)` that creates `Ticket` records, generates QR codes, renders PDF via Puppeteer, uploads to R2, and sends email.
 
@@ -6416,8 +6454,8 @@ model Ticket {
 - `POST /v3/catalog/products` — create the finished kit product in BC (optional)
 - `GET /v2/orders` — orders containing kit products trigger assembly jobs
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model Kit {
   id           String      @id @default(cuid())
   storeHash    String
@@ -6466,7 +6504,7 @@ model WorkOrder {
 - Inventory decrement on completion: `PUT /v3/inventory/items` with `relative_adjustment: -(qtyPerKit × qtyToAssemble)` for each component. Run in a Postgres transaction so partial failures roll back the work order status.
 - Fractional components: `BOMLine.qtyPerKit` is a `Float` to support sub-unit quantities (e.g. 0.5 litres of resin per kit).
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/assembly.ts` — `completeWorkOrder(workOrderId, accessToken)` that validates component availability, decrements BC inventory for all BOM lines, and sets `WorkOrder.status = completed`.
 
@@ -6484,8 +6522,8 @@ model WorkOrder {
 - `POST /v3/promotions` — create single-use coupon reward (alternative to store credit)
 - `GET /v3/customers/{id}` — verify new customer's sign-up date for fraud check
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ReferralLink {
   id          String     @id @default(cuid())
   storeHash   String
@@ -6524,7 +6562,7 @@ model Referral {
 - Fraud flags: auto-flag referrals where the new customer's IP matches the referrer's last login IP (stored in a `CustomerMeta` table populated from the script beacon).
 - Reward delay: store `rewardEligibleAt = orderCompletedAt + delayDays` in `Referral`; cron job checks daily.
 
-**Monorepo fit:** Standard Railway embed pattern. The referral landing page (`/?ref={code}`) is handled by the injected script client-side — no separate server route needed.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The referral landing page (`/?ref={code}`) is handled by the injected script client-side — no separate server route needed.
 
 **Start with:** `lib/services/referral-reward.ts` — `issueRewards(referralId, accessToken)` that validates fraud checks, issues store credit or creates a coupon for both parties, and sets `Referral.status = rewarded`.
 
@@ -6543,8 +6581,8 @@ model Referral {
 - `GET /v3/inventory/items` — current stock levels for inventory-based rules
 - `GET /v2/orders` — recent order velocity for demand-based rules
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model PricingRule {
   id          String   @id @default(cuid())
   storeHash   String
@@ -6588,7 +6626,7 @@ model PriceAdjustment {
 - Rule conflicts: highest-priority rule wins per variant. Log which rule was applied.
 - This is a candidate for sharing `lib/rule-engine.ts` with apps 110 and 122.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/price-engine.ts` — `evaluateRulesForVariant(variantId, rules, context: {stock, recentOrders, costPrice})` returning the computed price or `null` (no change).
 
@@ -6606,8 +6644,8 @@ model PriceAdjustment {
 - `GET /v2/orders/{id}/refunds` — refunds / credit notes
 - `GET /v2/orders/{id}/taxes` — tax breakdown for accounting mapping
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model AccountingConnection {
   id           String   @id @default(cuid())
   storeHash    String
@@ -6654,7 +6692,7 @@ model AccountMapping {
 - Tax mapping: BC tax lines map to the accounting platform's tax codes. Merchant configures this in Account Mapping screen.
 - Historical sync: paginate `GET /v2/orders?min_date_created={cutoff}` and process in batches of 50 with a 500ms delay to stay within BC rate limits.
 
-**Monorepo fit:** Standard Railway embed pattern. The external OAuth flows (QBO/Xero) are additional OAuth handshakes — separate from BC OAuth — handled via `app/api/accounting/callback/route.ts`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The external OAuth flows (QBO/Xero) are additional OAuth handshakes — separate from BC OAuth — handled via `app/api/accounting/callback/route.ts`.
 
 **Start with:** `lib/accounting/interface.ts` — the `AccountingClient` interface with `createInvoice`, `createCreditNote`, and `recordPayment` methods; then implement `lib/accounting/quickbooks.ts`.
 
@@ -6672,8 +6710,8 @@ model AccountMapping {
 - `PUT /v3/customers/{id}` — apply customer group changes triggered by CRM
 - `GET /v3/customer_groups` — group mapping for CRM segments
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model CRMConnection {
   id           String   @id @default(cuid())
   storeHash    String
@@ -6721,7 +6759,7 @@ model SyncLog {
 - Bidirectional sync risk: CRM→BC writes are limited to fields explicitly marked `crm_to_bc` or `bidirectional` in field mappings, and only for `customer_group_id` changes.
 - This is the most complex external integration — HubSpot and Salesforce OAuth, field mapping UI, and conflict resolution together make it a multi-week build.
 
-**Monorepo fit:** Standard Railway embed pattern. External OAuth callbacks at `app/api/crm/callback/route.ts`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. External OAuth callbacks at `app/api/crm/callback/route.ts`.
 
 **Start with:** `lib/crm/interface.ts` — the `CRMClient` interface with `upsertContact`, `upsertDeal`, `getContact` methods; then `lib/crm/hubspot.ts`.
 
@@ -6739,8 +6777,8 @@ model SyncLog {
 - `PUT /v3/catalog/products/{id}` — inbound product data from ERP
 - `GET /v3/catalog/products` — outbound product catalogue to ERP
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ERPConnection {
   id           String   @id @default(cuid())
   storeHash    String
@@ -6791,7 +6829,7 @@ model ERPFieldMapping {
 - Retry with exponential backoff: `attempts × 5 minutes` delay before retry; cap at 5 attempts then set `status = error` and alert merchant.
 - This is the highest-complexity single app in the catalogue. Plan for a 4–6 week build. Prioritise the NetSuite adapter first as it has the most common demand.
 
-**Monorepo fit:** Standard Railway embed pattern. The ERP adapter pattern is a strong candidate for extraction to `packages/erp-adapters/` once two or more adapters are stable.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The ERP adapter pattern is a strong candidate for extraction to `packages/erp-adapters/` once two or more adapters are stable.
 
 **Start with:** `lib/erp/interface.ts` — the `ERPAdapter` interface; then `lib/queue/processor.ts` — the queue drain function that calls the appropriate adapter method per entity type.
 
@@ -6809,8 +6847,8 @@ model ERPFieldMapping {
 - `POST /v2/orders/{id}/shipments` — create a BC shipment record when tracking is received
 - `GET /v3/catalog/products/{id}/metafields` — read dropship supplier assignment
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model DropshipSupplier {
   id             String            @id @default(cuid())
   storeHash      String
@@ -6860,7 +6898,7 @@ model DropshipOrder {
 - Tracking import: merchant receives tracking via email from supplier; pastes it into the tracking import screen. App calls `POST /v2/orders/{bcOrderId}/shipments` with the tracking number and carrier. Optionally accept a CSV upload for bulk import.
 - Auto-detection: a product is a dropship product if it has a `SupplierProduct` record. On `store/order/created`, check all line items.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/dropship-forward.ts` — `forwardOrderToSupplier(dropshipOrder, supplier, bcOrder, accessToken)` that dispatches via email or API based on `supplier.notifyMethod`.
 
@@ -6868,7 +6906,7 @@ model DropshipOrder {
 
 ### 137. Store Cloner
 
-**`apps/store-cloner/`** | Railway + Postgres + R2 | Enterprise $149/mo
+**`apps/store-cloner/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Enterprise $149/mo
 
 **Purpose:** Exports a complete snapshot of a BC store (products, categories, pages, scripts, customer groups, coupons, price lists) and imports it into another BC store — essential for staging/production workflows, store migrations, and franchisee onboarding.
 
@@ -6882,8 +6920,8 @@ model DropshipOrder {
 - `POST /v3/catalog/products`, `POST /v3/catalog/categories` — import to destination
 - All same endpoints for both source and destination stores
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model CloneJob {
   id              String   @id @default(cuid())
   storeHash       String
@@ -6928,7 +6966,7 @@ model CloneLog {
 - Progress reporting: write `CloneJob.processedCount` every 50 entities; client polls `/api/clone/{jobId}/status` every 3 seconds.
 - This job can run for 30–60 minutes for large stores — use a Railway background worker process rather than a Next.js API route with a request timeout.
 
-**Monorepo fit:** Standard Railway embed pattern. The long-running clone job runs in a separate `worker/clone-worker.ts` process invoked via a Railway cron or queue. Deviates from the typical request-response pattern — document in `apps/store-cloner/CLAUDE.md`.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. The long-running clone job runs in a separate `worker/clone-worker.ts` process invoked via a Railway cron or queue. Deviates from the typical request-response pattern — document in `apps/store-cloner/CLAUDE.md`.
 
 **Start with:** `lib/export/products.ts` — `exportProducts(sourceHash, accessToken)` that paginates all BC products and returns a `CloneSnapshot['products']` array.
 
@@ -6936,7 +6974,7 @@ model CloneLog {
 
 ### 138. Accessibility Scanner
 
-**`apps/accessibility/`** | Railway + Postgres + R2 | Pro $39/mo
+**`apps/accessibility/`** | Cloudflare Workers + Hyperdrive + Postgres + R2 | Pro $39/mo
 
 **Purpose:** Crawls a store's storefront pages and runs WCAG 2.1 AA accessibility checks (using axe-core via Puppeteer). Surfaces violations with severity, element selector, and remediation guidance. Generates a PDF audit report.
 
@@ -6944,8 +6982,8 @@ model CloneLog {
 - `GET /v3/content/pages` — discover all store pages to scan
 - `GET /v3/catalog/products?limit=10` — sample product pages for scanning
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ScanJob {
   id           String      @id @default(cuid())
   storeHash    String
@@ -6989,7 +7027,7 @@ model Violation {
 - PDF generation: after all violations are collected, render a summary HTML template and convert to PDF via Puppeteer. Upload to R2 and set `ScanJob.reportR2Key`.
 - Scheduled scans: Railway cron can run a scan weekly; compare violation count to previous scan and email merchant with a delta summary.
 
-**Monorepo fit:** Standard Railway embed pattern. Puppeteer usage mirrors apps 85 and 129 — document `512MB minimum RAM` in `apps/accessibility/CLAUDE.md`. The `/api/scan/{jobId}/status` polling endpoint returns `processedCount / pageCount` progress.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Puppeteer usage mirrors apps 85 and 129 — document `512MB minimum RAM` in `apps/accessibility/CLAUDE.md`. The `/api/scan/{jobId}/status` polling endpoint returns `processedCount / pageCount` progress.
 
 **Start with:** `lib/scanner/axe-runner.ts` — `scanPage(url)` that launches Puppeteer, injects axe-core, runs `axe.run()`, and returns a `Violation[]` array for that page.
 
@@ -7007,8 +7045,8 @@ model Violation {
 - `GET /v3/catalog/products` — product cost prices and inventory
 - `GET /v3/inventory/items` — current stock for sell-through calculation
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ProductStat {
   id               String   @id @default(cuid())
   storeHash        String
@@ -7044,7 +7082,7 @@ model ProductStat {
 - Return rate: `refund line items for variant / total units sold`. Requires `GET /v2/orders/{id}/refunds` during initial sync.
 - Nightly recalculation: Railway cron refreshes `ProductStat` for the last 30 days to incorporate the latest orders without a full resync.
 
-**Monorepo fit:** Standard Railway embed pattern.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern.
 
 **Start with:** `lib/services/product-stats.ts` — `calculateProductStats(storeHash, variantId, periodStart, periodEnd, orders)` that computes and upserts a `ProductStat` record.
 
@@ -7060,8 +7098,8 @@ model ProductStat {
 - `POST /v3/content/scripts` — inject a "What's new" badge on the BC Admin sidebar (optional)
 - `GET /v2/store` — confirm store identity on load
 
-**Prisma Models:**
-```prisma
+**Legacy Data Model Sketch (translate to Drizzle):**
+```txt
 model ChangelogEntry {
   id          String   @id @default(cuid())
   appSlug     String   // "duplicator" | "widgets" | "loyalty" | "all"
@@ -7098,7 +7136,7 @@ model SeenEntry {
 - The admin entry editor is a `/admin/*` route group protected by a hardcoded `ADMIN_SECRET` env var — not BC OAuth — since it is Arcane-internal only. Document this deviation in `apps/changelog/CLAUDE.md`.
 - This is the lowest-risk High-difficulty app to build first — it has no external APIs, no complex state machines, and minimal webhooks. Build it as the team's first "dog-food" app.
 
-**Monorepo fit:** Standard Railway embed pattern. Deviations: `/admin/*` uses a shared secret gate (not BC OAuth); optionally uses `@arcane/content-client` from `packages/content-client/` for CMS-sourced entries.
+**Monorepo fit:** Standard Workers + Hyperdrive + Postgres pattern. Deviations: `/admin/*` uses a shared secret gate (not BC OAuth); optionally uses `@arcane/content-client` from `packages/content-client/` for CMS-sourced entries.
 
 **Start with:** `lib/services/changelog.ts` — `getUnreadEntries(storeHash, appSlugs)` that queries `ChangelogEntry` joined against `SeenEntry` to return only unseen published entries for the store's installed apps.
 

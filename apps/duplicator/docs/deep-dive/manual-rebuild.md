@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-04-19`
-- Canonical sources: entire repo, with focus on `app/**`, `context/**`, `lib/**`, `hooks/**`
+- Last reviewed: `2026-06-13`
+- Canonical sources: entire repo, with focus on `src/client/**`, `src/server/**`, `context/**`, `lib/**`, `hooks/**`
 
 ## Goal
 
@@ -54,11 +54,7 @@ Build:
 
 - `types/content.ts`
 - `lib/services/bigcommerce-content.ts`
-- `src/server/routes/bc/channels`
-- `src/server/routes/bc/entities`
-- `src/server/routes/bc/regions`
-- `src/server/routes/bc/page-snapshot`
-- `src/server/routes/bc/pages`
+- `src/server/bigcommerce-content-routes.ts`
 
 Why now:
 
@@ -66,7 +62,7 @@ Why now:
 
 Historical note:
 
-- an older preview spike also added `src/server/routes/bc/widget-preview`, but that feature is removed from
+- an older preview spike also added a widget-preview route, but that feature is removed from
   the current product and should be treated as optional future work, not a rebuild prerequisite
 
 ## Stage 4: Full-Copy Product Slice
@@ -75,7 +71,7 @@ Build:
 
 - `types/duplication.ts`
 - `lib/services/duplication.ts`
-- `src/server/routes/bc/duplicate`
+- `src/server/duplicator-workflow-routes.ts`
 - `hooks/use-duplicate.ts`
 - `DuplicateTab`
 
@@ -143,7 +139,6 @@ Build:
 
 - `RearrangeTab`
 - `MultiPageTab`
-- `ComparePage`
 - `LayoutsPage`, export/import routes
 
 Why after draft editor:
@@ -200,6 +195,6 @@ Reuse directly:
 Do not blindly copy:
 
 - page-builder-specific draft model
-- compare diff rules
+- removed or future-only compare diff rules
 - restore-point assumptions
 - SEO copy rules

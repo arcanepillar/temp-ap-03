@@ -3,7 +3,7 @@
 - Scope: `app-specific`
 - Status: `active`
 - Last reviewed: `2026-04-19`
-- Canonical sources: `context/**`, `hooks/**`, `lib/**`, `src/client/components/**`, `src/server/routes/**`
+- Canonical sources: `context/**`, `hooks/**`, `lib/**`, `src/client/components/**`, `src/server/**`
 
 ## Session And Embed Modules
 

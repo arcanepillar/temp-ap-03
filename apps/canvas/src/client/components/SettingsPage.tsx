@@ -303,7 +303,7 @@ export function SettingsPage() {
                     Save settings
                 </button>
 
-                {/* My Styles — store-level class library managed from editor ClassPanel */}
+                {/* My Styles — store-level class library for reusable style presets */}
                 <div style={{ borderTop: '1px solid var(--editor-border)' }} className="pt-6">
                     <StoreClassLibrary />
                 </div>

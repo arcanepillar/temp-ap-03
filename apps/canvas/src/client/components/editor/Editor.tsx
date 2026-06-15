@@ -6,13 +6,20 @@
  * imported dynamically so the editor bundle is code-split from the page picker.
  *
  * Configuration:
+ *   - Uses grapesjs-preset-webpage for native blocks, style manager, and layer manager.
+ *   - Uses @silexlabs/grapesjs-symbols for reusable global sections.
  *   - Canvas uses a custom storage manager (server-side R2 via presigned URLs)
  *     instead of GrapesJS's built-in localStorage or REST storage.
  *   - The editor preview iframe is isolated from app styles via CSS reset in globals.css.
  *   - Brand settings (color, font) are injected as CSS custom properties into the
  *     preview iframe so merchants see accurate on-brand output while editing.
- *   - Block manager is replaced with a custom React panel (BlockPanel) for
- *     better UX and plan-gated block filtering.
+ *   - Block manager is suppressed from the preset's default panel and mounted into
+ *     #canvas-block-panel so our React BlockPanel stays in control.
+ *   - Layer manager is mounted into #canvas-layer-panel inside the EditorDrawer.
+ *   - Style manager is mounted into #canvas-style-panel in RightSidebar — the native
+ *     GrapesJS style manager renders the full UI including class selector and color picker.
+ *   - Selector manager uses native class-first mode: merchants name and reuse classes
+ *     the same way the GrapesJS demo works. No auto-generated ap-c-* classes.
  *   - Undo history is capped at 50 steps to prevent unbounded memory growth on
  *     long editing sessions.
  *
@@ -21,7 +28,7 @@
  *   `getHtml()`, and `getCss()` on save without needing to lift editor state up.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { Component, Editor as GrapesEditor } from 'grapesjs';
+import type { Editor as GrapesEditor } from 'grapesjs';
 import { registerContentBlocks } from './blocks/content';
 import { registerEcommerceBlocks } from './blocks/ecommerce';
 import { registerBcProductBlocks } from './blocks/bc-product';
@@ -33,12 +40,6 @@ import {
     setComponentStylePresets,
     type ComponentStylePreset,
 } from './style-presets';
-import {
-    ensureCanvasStyleClass,
-    getCanvasClasses,
-    setCanvasClasses,
-    type CanvasClassDefinition,
-} from './class-system';
 import { RESPONSIVE_VISIBILITY_CSS } from './responsive-visibility';
 import { ANIMATION_CSS } from './animations';
 import type { CanvasDesignTokens } from '@/lib/design-tokens';
@@ -66,71 +67,6 @@ function getBodyInnerHtml(html: string): string | null {
     if (!html.trim().toLowerCase().startsWith('<body')) return null;
     const doc = new DOMParser().parseFromString(html, 'text/html');
     return doc.body.innerHTML.trim();
-}
-
-/** Returns true when a GrapesJS style target is already a Canvas class rule. */
-function isCanvasClassStyleTarget(target: unknown, className: string): boolean {
-    if (!target || typeof target !== 'object') return false;
-    const maybeRule = target as { selectorsToString?: (opts?: { skipState?: boolean }) => string };
-    return typeof maybeRule.selectorsToString === 'function'
-        && maybeRule.selectorsToString({ skipState: true }) === `.${className}`;
-}
-
-/** Returns true when a GrapesJS style target is an ID-backed CSS rule. */
-function isIdStyleTarget(target: unknown): boolean {
-    if (!target || typeof target !== 'object') return false;
-    const maybeRule = target as { selectorsToString?: (opts?: { skipState?: boolean }) => string };
-    return typeof maybeRule.selectorsToString === 'function'
-        && /^#[A-Za-z][\w-]*$/.test(maybeRule.selectorsToString({ skipState: true }));
-}
-
-/** Migrates existing simple `#id` rules for a component onto its Canvas class. */
-function migrateIdRulesToClass(editor: GrapesEditor, component: Component, className: string): void {
-    const componentId = component.getId();
-    if (!componentId) return;
-
-    for (const rule of editor.Css.getRules()) {
-        const selector = rule.selectorsToString();
-        if (!selector.startsWith(`#${componentId}`)) continue;
-        const classSelector = selector.replace(`#${componentId}`, `.${className}`);
-        const style = rule.getStyle();
-        if (Object.keys(style).length > 0) {
-            editor.Css.setRule(classSelector, style, { addStyles: true });
-        }
-        editor.Css.remove(rule);
-    }
-}
-
-/**
- * Converts all generated component ID style rules in the current page to
- * Canvas classes before save/publish. Built-in modules and templates can enter
- * GrapesJS with style attributes, and GrapesJS stores those as `#id` CSS rules
- * when `avoidInlineStyle` is enabled. Canvas publishes class CSS only, so this
- * pass preserves existing module/template styling before server sanitization.
- */
-function normalizeProjectStylesToClasses(editor: GrapesEditor): void {
-    const wrapper = editor.getWrapper();
-    if (!wrapper) return;
-    const components = wrapper.find('*');
-
-    for (const component of components) {
-        const componentId = component.getId();
-        const componentStyles = component.getStyle();
-        const hasIdRules = componentId
-            ? editor.Css.getRules().some((rule) => rule.selectorsToString().startsWith(`#${componentId}`))
-            : false;
-        const hasComponentStyles = Object.keys(componentStyles).length > 0;
-        if (!hasIdRules && !hasComponentStyles) continue;
-
-        const classDef = ensureCanvasStyleClass(editor, component);
-        if (!classDef) continue;
-
-        migrateIdRulesToClass(editor, component, classDef.id);
-        if (hasComponentStyles) {
-            editor.Css.setRule(`.${classDef.id}`, componentStyles, { addStyles: true });
-            component.setStyle({});
-        }
-    }
 }
 
 /**
@@ -215,13 +151,40 @@ export function Editor({
         let destroyed = false;
 
         async function init() {
-            // Dynamically import GrapesJS so it's code-split from the page picker.
-            const grapesjs = (await import('grapesjs')).default;
-            // GrapesJS CSS is loaded via a <link> tag injected server-side in production.
-            // In dev it is imported via the Vite config. Skipped here to avoid TS errors
-            // from the missing CSS module declaration — handled in vite.config.ts instead.
+            // Dynamically import GrapesJS and plugins so they are code-split from the page picker.
+            const [grapesjsMod, presetMod, symbolsMod] = await Promise.all([
+                import('grapesjs'),
+                import('grapesjs-preset-webpage'),
+                import('@silexlabs/grapesjs-symbols'),
+            ]);
+            const grapesjs = grapesjsMod.default;
+            const grapesjsPresetWebpage = presetMod.default;
+            const grapesjsSymbols = symbolsMod.default;
 
             if (destroyed || !containerRef.current) return;
+
+            // usePlugin binds plugin options at init time — the correct GrapesJS 0.22 pattern
+            // for passing opts alongside dynamic plugin functions.
+            const pluginWebpage = grapesjs.usePlugin(grapesjsPresetWebpage, {
+                blocks: [
+                    'link-block', 'quote', 'text-basic',
+                    'column1', 'column2', 'column3', 'column3-7',
+                ],
+                modalImportTitle: 'Import HTML',
+                modalImportLabel: 'Paste HTML content here',
+                modalImportContent: '',
+                // Disable preset theme injection — Canvas manages its own theming via
+                // --editor-* CSS variables and globals.css.
+                useCustomTheme: false,
+            });
+
+            const pluginSymbols = grapesjs.usePlugin(grapesjsSymbols, {
+                appendTo: '#canvas-symbols-panel',
+                primaryColor: 'var(--editor-accent)',
+                secondaryColor: 'var(--editor-surface-raised)',
+                highlightColor: 'var(--editor-accent)',
+                emptyText: 'No global sections yet. Select a block and use "Save as Global Section" to create one.',
+            });
 
             const editor = grapesjs.init({
                 container: containerRef.current,
@@ -236,18 +199,17 @@ export function Editor({
                 // and config.getSorter is set up — required for custom drag to work.
                 blockManager: { appendTo: '#canvas-block-panel' },
 
-                // Explicitly prefer class selectors over component-first/ID styling.
+                // Native class-first selector manager — same behaviour as the GrapesJS demo.
+                // Merchants create and reuse named classes; no auto-generated ap-c-* IDs.
                 selectorManager: { componentFirst: false },
 
                 // Disable the default panels — replaced by our custom Toolbar.
                 panels: { defaults: [] },
 
-                // Style manager — custom panel mount with plain-language sector grouping.
-                // Sectors replace the default GrapesJS property list with three
-                // logical groups that match how merchants think about styling:
-                //   Content — text, color, imagery
-                //   Style   — borders, background, shadow, radius
-                //   Advanced — spacing, sizing, position, display
+                // Style manager — mounts into #canvas-style-panel in RightSidebar.
+                // The native GrapesJS style manager renders the visible UI with the class
+                // selector input, pseudo-state picker, and all CSS properties including
+                // the new color picker. Brand fonts are injected into font-family.
                 styleManager: {
                     appendTo: '#canvas-style-panel',
                     sectors: [
@@ -319,6 +281,9 @@ export function Editor({
 
                 // Cap undo history to prevent unbounded memory growth on long sessions.
                 undoManager: { maximumStackLength: 50 },
+
+                // Plugins are bound via usePlugin above so options are co-located with the plugin.
+                plugins: [pluginWebpage, pluginSymbols],
             });
 
             instanceRef.current = editor;
@@ -337,75 +302,20 @@ export function Editor({
             editor.on('component:add component:remove load', syncEmptyState);
             syncEmptyState();
 
-            /**
-             * Native GrapesJS style edits should write to a generated class, not
-             * an element ID. That keeps restored sections and duplicate blocks
-             * visually intact because the CSS target can be reused anywhere.
-             */
-            let isRetargetingStyle = false;
-            function selectCanvasClassStyleTarget(component: unknown) {
-                if (isRetargetingStyle) return;
-                if (!component || typeof (component as { get?: unknown }).get !== 'function') return;
-                const selected = component as Parameters<typeof ensureCanvasStyleClass>[1];
-                if (selected === editor.getWrapper()) return;
-                const classDef = ensureCanvasStyleClass(editor, selected);
-                if (!classDef || isCanvasClassStyleTarget(editor.StyleManager.getSelected(), classDef.id)) return;
-                migrateIdRulesToClass(editor, selected, classDef.id);
-                isRetargetingStyle = true;
-                editor.StyleManager.select(`.${classDef.id}`, { component: selected });
-                isRetargetingStyle = false;
+            // The webpage preset adds its own panel buttons (undo, redo, device toggles,
+            // export, clear canvas, etc.) and resets the panels config. We use our own
+            // Toolbar for all of that — clear every panel the preset installed so its
+            // chrome doesn't appear alongside ours.
+            editor.Panels.getPanels().reset([]);
+
+            // The webpage preset registers blocks under the 'Basic' category.
+            // Remap them to 'Content' so they appear alongside our custom content blocks
+            // in BlockPanel rather than as a separate uncategorized section.
+            const PRESET_BLOCK_IDS = ['link-block', 'quote', 'text-basic', 'column1', 'column2', 'column3', 'column3-7'];
+            for (const blockId of PRESET_BLOCK_IDS) {
+                const block = editor.Blocks.get(blockId);
+                if (block) block.set('category', 'Content');
             }
-
-            editor.on('component:selected', selectCanvasClassStyleTarget);
-
-            // GrapesJS re-focuses contenteditable elements on selection, which resets
-            // the text cursor to position 0. For text/editable components we let the
-            // browser keep its own cursor position by cancelling the automatic focus.
-            editor.on('component:selected', (component: unknown) => {
-                const comp = component as { get?: (k: string) => unknown } | null;
-                if (!comp?.get) return;
-                const isEditable = comp.get('editable') === true || comp.get('type') === 'text';
-                if (!isEditable) return;
-                // Override the focus call GrapesJS schedules via setTimeout.
-                // We use a nested setTimeout with delay 0 to run after GrapesJS's own
-                // deferred focus, then restore the selection the browser had placed.
-                const iframe = editor.Canvas.getFrameEl() as HTMLIFrameElement | null;
-                const iframeDoc = iframe?.contentDocument;
-                if (!iframeDoc) return;
-                const savedSel = iframeDoc.getSelection();
-                const savedRange = savedSel && savedSel.rangeCount > 0
-                    ? savedSel.getRangeAt(0).cloneRange()
-                    : null;
-                setTimeout(() => {
-                    if (!savedRange) return;
-                    const sel = iframeDoc.getSelection();
-                    if (sel) {
-                        sel.removeAllRanges();
-                        sel.addRange(savedRange);
-                    }
-                }, 0);
-            });
-
-            editor.on('style:target', (target) => {
-                if (isRetargetingStyle) return;
-                const selected = editor.getSelected();
-                if (!selected || selected === editor.getWrapper()) return;
-                const classDef = ensureCanvasStyleClass(editor, selected);
-                if (!classDef || isCanvasClassStyleTarget(target, classDef.id)) return;
-                if (isIdStyleTarget(target)) migrateIdRulesToClass(editor, selected, classDef.id);
-                isRetargetingStyle = true;
-                editor.StyleManager.select(`.${classDef.id}`, { component: selected });
-                isRetargetingStyle = false;
-            });
-
-            const originalAddStyleTargets = editor.StyleManager.addStyleTargets.bind(editor.StyleManager);
-            editor.StyleManager.addStyleTargets = ((style, opts = {}) => {
-                const selected = editor.getSelected();
-                if (selected && selected !== editor.getWrapper()) {
-                    selectCanvasClassStyleTarget(selected);
-                }
-                return originalAddStyleTargets(style, opts);
-            }) as GrapesEditor['StyleManager']['addStyleTargets'];
 
             // Register all block sets. BC product blocks are rendered in the
             // block panel regardless of tier — BlockPanel gates them visually.
@@ -419,18 +329,11 @@ export function Editor({
             if (editorRef) {
                 (editorRef as React.MutableRefObject<EditorRef>).current = {
                     getProjectData: () => ({
-                        ...(normalizeProjectAndGetData()),
-                        canvasClasses: getCanvasClasses(editor),
+                        ...editor.getProjectData() as Record<string, unknown>,
                         componentStylePresets: getComponentStylePresets(editor),
                     }),
-                    getHtml: () => {
-                        normalizeProjectStylesToClasses(editor);
-                        return editor.getHtml();
-                    },
-                    getCss: () => {
-                        normalizeProjectStylesToClasses(editor);
-                        return [editor.getCss() ?? '', RESPONSIVE_VISIBILITY_CSS].filter(Boolean).join('\n\n');
-                    },
+                    getHtml: () => editor.getHtml(),
+                    getCss: () => [editor.getCss() ?? '', RESPONSIVE_VISIBILITY_CSS].filter(Boolean).join('\n\n'),
                     loadHtml: (html, css) => {
                         // No-marker BigCommerce pages do not have Canvas project
                         // JSON yet. Import their published body as editable
@@ -440,20 +343,14 @@ export function Editor({
                         refreshCanvasState();
                     },
                     loadProjectData: (data) => {
-                        const { canvasClasses, componentStylePresets, ...grapesData } = data;
+                        const { componentStylePresets, ...grapesData } = data;
                         editor.loadProjectData(grapesData);
-                        const css = editor.getCss() ?? '';
                         const bodyInnerHtml = getBodyInnerHtml(editor.getHtml());
                         if (bodyInnerHtml) {
+                            const css = editor.getCss() ?? '';
                             editor.setComponents(bodyInnerHtml);
                             if (css.trim()) editor.setStyle(css);
                         }
-                        setCanvasClasses(
-                            editor,
-                            Array.isArray(canvasClasses)
-                                ? canvasClasses as CanvasClassDefinition[]
-                                : [],
-                        );
                         setComponentStylePresets(
                             editor,
                             Array.isArray(componentStylePresets)
@@ -463,12 +360,6 @@ export function Editor({
                         refreshCanvasState();
                     },
                 };
-            }
-
-            /** Normalizes class CSS before serializing GrapesJS project data. */
-            function normalizeProjectAndGetData(): Record<string, unknown> {
-                normalizeProjectStylesToClasses(editor);
-                return editor.getProjectData() as Record<string, unknown>;
             }
 
             if (onChange) {
@@ -533,8 +424,8 @@ export function Editor({
                 onShowCommandPalette?.();
             });
 
-            // Style presets create generated classes, not inline styles, so
-            // merchants can refine the preset globally after applying it.
+            // Style presets create named classes so merchants can refine the preset
+            // globally after applying it — same model as native GrapesJS classes.
             editor.Commands.add('canvas:apply-style-preset', {
                 run(ed, _sender, options) {
                     const opts = options as { component?: unknown; presetId?: unknown };

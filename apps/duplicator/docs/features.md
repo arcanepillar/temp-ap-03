@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-05-10`
-- Canonical sources: `src/client/components/page-duplicator/**`, `src/client/features/**`, `src/server/routes/bc.ts`, `lib/services/`, `types/`
+- Last reviewed: `2026-06-13`
+- Canonical sources: `src/client/components/page-duplicator/**`, `src/client/features/**`, `src/server/**`, `lib/services/`, `types/`
 
 ## Core Features
 
@@ -36,7 +36,6 @@
 - Widget Editor (`/editor`): selective copy, drag-drop staging, rearranging
 - Rearrange page (`/rearrange`): drag-and-drop reorder without a full copy
 - Export / Import (`/layouts`): download layout as JSON, re-import to selected-channel pages
-- Compare (`/compare`): side-by-side region diff before committing a copy
 - SEO copy option: copies `meta_title`, `meta_description`, `search_keywords` on `pages/page`
 
 ### Plus
@@ -58,6 +57,16 @@
 - Dedicated routes for every feature under `src/client/features/`; shared `AppNav` for navigation
 - Billing page and upgrade prompt with Unified Billing checkout integration
 - Channel state preserved across routes via `AppShellProvider` React context
+
+## Recommended Future Features
+
+- Compare route: side-by-side region diff before committing a copy. Older docs mentioned this as
+  active, but the current SPA route map does not register `/compare`.
+- Saved layout library: store exported layouts in the app database instead of only local JSON files.
+- Dry-run duplicate preview: show affected regions, widget counts, missing templates, and SEO-copy
+  availability before publishing.
+- Restore diff: compare a restore point with the current live page before applying it.
+- Server-side jobs for multi-page copy and large layout imports.
 
 ## Billing Catalog Notes
 

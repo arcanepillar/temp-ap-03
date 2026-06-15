@@ -54,8 +54,13 @@ const CANVAS_DATA_ATTRS = [
     'data-ap-trigger', 'data-ap-days',
 ];
 
-/** CSS class selectors Canvas allows in published stylesheet output. */
-const ALLOWED_CSS_CLASS_SELECTOR = /^ap-[a-z0-9-]+$/;
+/**
+ * CSS class selectors allowed in published stylesheet output.
+ * With native GrapesJS class-first styling, merchants name their own classes
+ * (e.g. "hero-section", "cta-button") rather than auto-generated ap-c-* IDs.
+ * We allow any valid CSS identifier and only block known attack patterns below.
+ */
+const ALLOWED_CSS_CLASS_SELECTOR = /^-?[_a-zA-Z][_a-zA-Z0-9-]*$/;
 
 /** Removes active-content declarations from inline style or stylesheet bodies. */
 function sanitizeCssDeclarations(css: string): string {

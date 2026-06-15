@@ -11,7 +11,7 @@
  */
 import type React from 'react';
 import type { Component, Editor as GrapesEditor } from 'grapesjs';
-import { History, Layers } from 'lucide-react';
+import { Globe, History, Layers } from 'lucide-react';
 import { BlockPanel } from './BlockPanel';
 import { SavedBlocksPanel } from './SavedBlocksPanel';
 import { MediaLibrary } from './MediaLibrary';
@@ -55,11 +55,22 @@ export function EditorDrawer({
     pageName,
     onPageNameChange,
 }: EditorDrawerProps) {
-    // Layer panel must stay mounted so GrapesJS can attach its tree to the DOM node.
+    // These mounts must always be in the DOM. GrapesJS attaches its native UI (BlocksView,
+    // LayerManager, Symbols) to these nodes during editor init and cannot re-attach later.
+    // The block panel mount is kept hidden — GrapesJS needs it to set up config.getSorter
+    // so that editor.Blocks.startDrag() works from our custom React BlockPanel.
+    const blockPanelMount = <div id="canvas-block-panel" className="hidden" />;
     const layerPanelMount = <div id="canvas-layer-panel" />;
+    const symbolsPanelMount = <div id="canvas-symbols-panel" />;
 
     if (!activePanel || activePanel === 'shortcuts') {
-        return <div className="hidden">{layerPanelMount}</div>;
+        return (
+            <div className="hidden">
+                {blockPanelMount}
+                {layerPanelMount}
+                {symbolsPanelMount}
+            </div>
+        );
     }
 
     return (
@@ -70,6 +81,10 @@ export function EditorDrawer({
                 background: 'var(--editor-surface)',
             }}
         >
+            {/* Always keep the block panel mount in the DOM — GrapesJS BlocksView must
+                stay attached so config.getSorter remains available for startDrag. */}
+            {blockPanelMount}
+
             <div className={activePanel === 'blocks' ? 'h-full' : 'hidden'}>
                 <BlockPanel editor={editor} tier={tier} customBlockVersion={customBlockVersion} />
             </div>
@@ -83,6 +98,14 @@ export function EditorDrawer({
                 <NavigatorTools editor={editor} component={selectedComponent} />
                 <div className="min-h-0 flex-1 overflow-y-auto">
                     {layerPanelMount}
+                </div>
+            </div>
+
+            {/* Global Sections (symbols) — GrapesJS symbols plugin mounts its UI here */}
+            <div className={activePanel === 'symbols' ? 'flex h-full flex-col' : 'hidden'}>
+                <PanelHeader icon={<Globe size={12} />} title="Global Sections" />
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                    {symbolsPanelMount}
                 </div>
             </div>
 

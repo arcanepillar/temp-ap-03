@@ -2,28 +2,22 @@
  * @module client/components/editor/RightSidebar
  * Right sidebar for the Canvas editor: selected-component styling and properties.
  *
- * GrapesJS mounts its style manager into `#canvas-style-panel`. This component
- * wraps that mount-point and adds:
- *   - An "empty selection" hint overlay shown when no component is selected.
- *   - A selected-component name badge so merchants know what they're styling.
- *   - Styles / Properties tabs similar to modern page builders.
- *   - Auto-switches to "Properties" tab when a content component (image, video,
- *     map, form) is selected, so traits are immediately visible.
+ * The Styles tab mounts the native GrapesJS style manager into `#canvas-style-panel`.
+ * This gives merchants the full native experience — class selector input, pseudo-state
+ * picker, all CSS properties with the new color picker — exactly as in the GrapesJS demo.
+ *
+ * The Properties tab keeps our custom React panels (traits, responsive visibility,
+ * animations) which provide richer UX than native GrapesJS traits for our typed blocks.
  *
  * Styling uses --editor-* CSS variables from globals.css for consistent theming.
  */
 import { useEffect, useState } from 'react';
 import type React from 'react';
 import type { Editor as GrapesEditor, Component } from 'grapesjs';
-import { Brush, Copy, ImageIcon, MousePointer2, Settings2, Trash2 } from 'lucide-react';
+import { Brush, Copy, Globe, ImageIcon, MousePointer2, Settings2, Trash2 } from 'lucide-react';
 import { TraitPanel } from './TraitPanel';
-import { ClassPanel } from './ClassPanel';
-import { StyleTargetPanel } from './StyleTargetPanel';
-import { StylePresetPanel } from './StylePresetPanel';
-import { StylePanel } from './StylePanel';
 import { ResponsiveVisibilityPanel } from './ResponsiveVisibilityPanel';
 import { AnimationPanel } from './AnimationPanel';
-import { PseudoStatePanel } from './PseudoStatePanel';
 import type { CanvasDesignTokens } from '@/lib/design-tokens';
 
 /**
@@ -38,20 +32,15 @@ const CONTENT_COMPONENT_TYPES = new Set([
 interface RightSidebarProps {
     editor: GrapesEditor | null;
     selectedComponent: Component | null;
-    tier: string;
+    // designTokens kept in interface for future use (brand color swatches in native picker)
     designTokens?: CanvasDesignTokens | null;
-    /** Active pseudo-state forwarded from PseudoStatePanel. */
-    pseudoState?: string;
 }
 
 export function RightSidebar({
     editor,
     selectedComponent,
-    tier,
-    designTokens,
 }: RightSidebarProps) {
     const [activeTab, setActiveTab] = useState<'styles' | 'properties'>('styles');
-    const [pseudoState, setPseudoState] = useState('');
 
     // Auto-switch to Properties tab when a content component is selected.
     useEffect(() => {
@@ -89,6 +78,16 @@ export function RightSidebar({
 
     function handleDelete() {
         if (editor) editor.runCommand('core:component-delete');
+    }
+
+    /**
+     * Converts the selected component into a GrapesJS Symbol (global section).
+     * Once a symbol, editing it on any page propagates to all instances.
+     * The command is provided by @silexlabs/grapesjs-symbols.
+     */
+    function handleSaveAsGlobalSection() {
+        if (!editor || !selectedComponent) return;
+        editor.runCommand('gjs-symbol-create', { component: selectedComponent });
     }
 
     return (
@@ -138,7 +137,7 @@ export function RightSidebar({
                 {/* Contextual action bar */}
                 {hasSelection && (
                     <div
-                        className="flex items-center gap-1 px-2 py-1.5"
+                        className="flex flex-wrap items-center gap-1 px-2 py-1.5"
                         style={{ borderBottom: '1px solid var(--editor-border)' }}
                     >
                         {isImage && (
@@ -151,6 +150,10 @@ export function RightSidebar({
                             <Copy size={11} />
                             <span>Duplicate</span>
                         </SidebarAction>
+                        <SidebarAction onClick={handleSaveAsGlobalSection} title="Save as a reusable global section — edit once, update everywhere">
+                            <Globe size={11} />
+                            <span>Global</span>
+                        </SidebarAction>
                         <SidebarAction onClick={handleDelete} title="Delete (Del)" danger>
                             <Trash2 size={11} />
                             <span>Delete</span>
@@ -158,38 +161,16 @@ export function RightSidebar({
                     </div>
                 )}
 
-                <div className={activeTab === 'styles' ? 'block' : 'hidden'}>
-                    {/* Pseudo-state selector (Normal / Hover / Focus / Active) — feeds state into StylePanel */}
-                    <PseudoStatePanel
-                        editor={editor}
-                        component={selectedComponent}
-                        onStateChange={setPseudoState}
-                    />
-
-                    {/* Generated ap-c-* classes let merchants reuse styles across components. */}
-                    <ClassPanel editor={editor} component={selectedComponent} canUseClasses={tier !== 'free'} />
-
-                    {/* Presets create generated classes, sharing the same reusable model. */}
-                    <StylePresetPanel editor={editor} component={selectedComponent} canUseClasses={tier !== 'free'} />
-
-                    {/* Make class-vs-element targeting explicit before the merchant edits styles. */}
-                    <StyleTargetPanel editor={editor} component={selectedComponent} />
-
-                    {/* Custom React style panel — drives GrapesJS CSS Composer directly. */}
-                    <StylePanel
-                        editor={editor}
-                        component={selectedComponent}
-                        designTokens={designTokens}
-                        pseudoState={pseudoState}
-                    />
-
-                    {/*
-                     * GrapesJS style manager is still initialized so internal
-                     * state (CSS rules, undo/redo) works correctly — but the DOM
-                     * is hidden since StylePanel owns all visible style UI.
-                     */}
-                    <div id="canvas-style-panel" style={{ display: 'none' }} />
-                </div>
+                {/*
+                 * Native GrapesJS style manager mounts here.
+                 * Visibility is toggled via className rather than display:none so GrapesJS
+                 * can still measure the panel and render properties correctly when hidden.
+                 * The style manager is always in the DOM — GrapesJS requires a stable mount point.
+                 */}
+                <div
+                    id="canvas-style-panel"
+                    className={activeTab === 'styles' ? 'block' : 'hidden'}
+                />
 
                 <div className={activeTab === 'properties' ? 'block' : 'hidden'}>
                     {/* React-rendered trait panel — shows content controls for typed blocks. */}

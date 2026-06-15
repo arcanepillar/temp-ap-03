@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["esnext"],
+    "jsx": "react-jsx"
+  },
+  "include": ["src/server/**/*.ts", "lib/**/*.ts", "types/**/*.d.ts"]
+}

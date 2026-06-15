@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-05-16`
-- Canonical sources: `src/client/App.tsx`, `src/client/features/**`, `src/client/components/**`, `src/server/routes/**`, `lib/services/**`
+- Last reviewed: `2026-06-13`
+- Canonical sources: `src/client/App.tsx`, `src/client/features/**`, `src/client/components/**`, `src/server/**`, `lib/services/**`
 
 ## Summary
 
@@ -13,7 +13,7 @@ each workflow lives on its own route in the Hono-served React SPA.
 
 ## Product Shape
 
-- Feature home: route cards for duplicate, editor, rearrange, multi-page, compare, layouts,
+- Feature home: route cards for duplicate, editor, rearrange, multi-page, layouts,
   history, restore, and billing
 - Shared shell: `AppHeader` + `AppNav`, backed by `SessionProvider` and `AppShellProvider`
 - Core copy workflows:
@@ -22,7 +22,6 @@ each workflow lives on its own route in the Hono-served React SPA.
   - `Rearrange`: reorder one page in place and save it back to the same page
   - `Multi-Page`: Plus workflow for one source to many destination pages
 - Secondary workflows:
-  - `Compare`: side-by-side snapshot diff plus one-click copy
   - `Layouts`: export/import page layouts as JSON
   - `History`: audit trail from `DuplicationLog`
   - `Restore`: rollback using `RestorePoint`
@@ -30,11 +29,14 @@ each workflow lives on its own route in the Hono-served React SPA.
 
 ## Backend Shape
 
-- `src/server/routes/bc.ts`: BigCommerce content and catalog proxies
-- `src/server/routes/billing.ts`: hosted checkout creation, scheduled changes, cancellation, return redirect,
-  webhook reconciliation, and pending-change recovery
-- `src/server/routes/plan.ts`, `history.ts`, `restore.ts`, and `layouts.ts`: entitlement,
-  history, restore, export/import workflows
+- `src/server/native-api-routes.ts`: health, readiness, auth/load/logout lifecycle, session info,
+  plan state, and Platform API context
+- `src/server/bigcommerce-content-routes.ts`: BigCommerce content, page, channel, region, entity,
+  and widget-template proxies
+- `src/server/duplicator-workflow-routes.ts`: duplicate, history, restore, export/import workflows
+- `src/server/billing-routes.ts`: hosted checkout creation, scheduled changes, cancellation, return
+  redirect, webhook reconciliation, and pending-change recovery
+- `src/server/internal-routes.ts`: Platform sync, usage rollup, and trial-reminder cron endpoints
 - `lib/services/bigcommerce-content.ts`: server-side wrappers over BC content/catalog APIs
 - `lib/services/duplication.ts`: snapshot normalization, global-region filtering, payload assembly,
   merge behavior, and widget counting
@@ -49,5 +51,6 @@ each workflow lives on its own route in the Hono-served React SPA.
 - Data model: [data-model.md](./data-model.md)
 - API surface: [api-surface.md](./api-surface.md)
 - Deep dive: [deep-dive/index.md](./deep-dive/index.md)
+- Rebuild guide: [rebuild/index.md](./rebuild/index.md)
 - Backlog: [backlog.md](./backlog.md)
 - Known gaps: [known-gaps.md](./known-gaps.md)

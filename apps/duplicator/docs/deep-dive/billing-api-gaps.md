@@ -3,7 +3,7 @@
 - Scope: `app-specific`
 - Status: `active`
 - Last reviewed: `2026-04-25`
-- Canonical sources: `lib/services/billing/bigcommerce.ts`, `src/server/routes/billing/**`
+- Canonical sources: `lib/services/billing/bigcommerce.ts`, `src/server/billing-routes.ts`, `packages/billing-routes/src/index.ts`
 - Reference spec: `knowledge/bigcommerce/unified-billing-api.md`
 
 ## Summary

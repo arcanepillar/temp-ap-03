@@ -2,8 +2,8 @@
 
 - Scope: `app-specific`
 - Status: `active`
-- Last reviewed: `2026-04-19`
-- Canonical sources: `src/client/main.tsx`, `src/client/App.tsx`, `src/client/features/**`, `context/**`, `src/server/routes/**`, `lib/**`
+- Last reviewed: `2026-06-13`
+- Canonical sources: `src/client/main.tsx`, `src/client/App.tsx`, `src/client/features/**`, `context/**`, `src/server/**`, `lib/**`
 
 ## Runtime Layers
 
@@ -15,7 +15,7 @@
 | Entry gating | Redirect obvious standalone HTML launches to `/launch-required` | the Hono HTML gate |
 | Feature routes | Route-based UI surfaces for each workflow | `src/client/App.tsx`, `src/client/features/**` |
 | Client data hooks | SWR wrappers and local interaction helpers | `hooks/**` |
-| API routes | Authenticated server boundary for all BC/DB writes | `src/server/routes/**` |
+| API routes | Authenticated server boundary for all BC/DB writes | `src/server/*-routes.ts` |
 | Service layer | Normalize BC payloads, implement duplication and billing logic | `lib/services/**` |
 | Persistence | Store install, plan, billing, logs, restore points | `lib/db.ts`, `prisma/schema.prisma` |
 
@@ -42,7 +42,6 @@ That leads to four distinct classes of state:
 - `/editor`: Pro draft editor for selective copy
 - `/rearrange`: Pro draft editor seeded from the destination page itself
 - `/multipage`: Plus one-to-many copy flow
-- `/compare`: snapshot diff plus optional copy
 - `/layouts`: JSON export/import
 - `/history`: duplication log page
 - `/restore`: restore-point page
@@ -111,7 +110,7 @@ If you were recreating the same shape manually, keep this order:
 
 1. Root layout and providers
 2. Embedded session helper
-3. the Hono HTML gate HTML gating
+3. the Hono HTML gate
 4. Auth/session route handlers
 5. BC content service wrappers
 6. Full-copy API route

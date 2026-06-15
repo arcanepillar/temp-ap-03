@@ -14,7 +14,7 @@ flowchart LR
     App --> Session[SessionProvider]
     App --> Shell[AppShellProvider]
     App --> SWR[SWR hooks]
-    SWR --> API[src/server/routes/**]
+    SWR --> API[src/server/*-routes.ts]
     API --> Auth[getSession()]
     API --> Dup[duplication services]
     API --> Bill[billing services]

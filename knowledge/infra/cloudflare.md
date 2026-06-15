@@ -1,4 +1,4 @@
-# Cloudflare Setup — apps/website
+# Cloudflare Setup
 
 The Next.js website deploys to Cloudflare Workers through `@opennextjs/cloudflare`. Use this path
 for SSR/ISR-style Next.js routes that fetch CMS content at runtime. Static-only Next.js sites can
@@ -18,6 +18,53 @@ The website owns its Cloudflare config in `apps/website/`.
 | Self reference | Service binding `WORKER_SELF_REFERENCE`       |
 
 The R2 bucket name is `arcane-website-next-cache`.
+
+## Embedded BigCommerce Apps
+
+New embedded BigCommerce apps deploy their runtime to Cloudflare Workers.
+
+Default stack:
+
+| Layer | Provider |
+| --- | --- |
+| Hono API runtime | Cloudflare Workers |
+| Vite SPA assets | Workers assets / Worker-served static assets |
+| Runtime DB connection | Cloudflare Hyperdrive |
+| Initial app DB | Railway Postgres |
+| Later app DB | Neon Postgres, app-by-app |
+| Large artifacts | Cloudflare R2 |
+
+Required Worker bindings per app:
+
+```txt
+HYPERDRIVE           # points to Railway Postgres initially
+APP_ARTIFACTS_R2     # restore snapshots, exports, job artifacts, debug bundles
+```
+
+Runtime secrets and variables live in Cloudflare:
+
+```txt
+APP_URL
+APP_SLUG
+CLIENT_ID
+CLIENT_SECRET
+JWT_KEY
+TOKEN_ENCRYPTION_KEY
+PLATFORM_API_URL
+PLATFORM_API_TOKEN
+CRON_SECRET
+ADMIN_API_TOKEN
+DATABASE_PROVIDER=railway|neon
+DATABASE_RUNTIME=hyperdrive
+OBJECT_STORAGE_PROVIDER=r2
+```
+
+Do not put direct `DATABASE_URL` in the Worker runtime unless a specific migration/admin route
+requires it and the route is not exposed publicly. Direct database URLs are for CI, local scripts,
+backup/restore, and Drizzle migrations. Runtime app requests should use Hyperdrive.
+
+When an app moves from Railway Postgres to Neon Postgres, create a new Hyperdrive configuration for
+the Neon database and switch the Worker binding during the cutover.
 
 ## Commands
 

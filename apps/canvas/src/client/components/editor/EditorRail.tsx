@@ -9,9 +9,9 @@
  * Styling uses --editor-* CSS variables from globals.css for consistent theming.
  */
 import type React from 'react';
-import { Bookmark, Box, FileText, History, ImageIcon, Keyboard, Layers3, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Bookmark, Box, FileText, Globe, History, ImageIcon, Keyboard, Layers3, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
-type RailPanel = 'blocks' | 'my-blocks' | 'layers' | 'history' | 'media' | 'shortcuts' | 'page-options';
+type RailPanel = 'blocks' | 'my-blocks' | 'layers' | 'history' | 'media' | 'shortcuts' | 'page-options' | 'symbols';
 
 interface EditorRailProps {
     activePanel: RailPanel | null;
@@ -26,6 +26,7 @@ const RAIL_ITEMS: Array<{
     { id: 'blocks', label: 'Blocks', icon: <Box size={16} /> },
     { id: 'my-blocks', label: 'My Blocks', icon: <Bookmark size={16} /> },
     { id: 'layers', label: 'Layers', icon: <Layers3 size={16} /> },
+    { id: 'symbols', label: 'Global Sections', icon: <Globe size={16} /> },
     { id: 'history', label: 'History', icon: <History size={16} /> },
     { id: 'media', label: 'Media Library', icon: <ImageIcon size={16} /> },
     { id: 'page-options', label: 'Page Settings', icon: <FileText size={16} /> },

@@ -25,6 +25,11 @@ need implementation detail, module ownership, request paths, or rebuild order.
 10. [gotchas.md](./gotchas.md): the details most likely to surprise you while editing
 11. [diagrams.md](./diagrams.md): Mermaid diagrams for relationships and sequences
 
+For a full separate-repository rebuild, use the newer [rebuild docs](../rebuild/index.md). The
+deep-dive files explain current implementation details; the rebuild section explains extraction,
+cookieless auth, per-page contracts, billing setup, Platform API, notifications, operations, and
+recommended updates.
+
 ## How To Use This Section
 
 - Start with the flow docs when debugging behavior.

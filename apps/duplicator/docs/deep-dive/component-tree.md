@@ -21,7 +21,6 @@ src/client/main.tsx
                 ├── /editor      -> WidgetEditorTab
                 ├── /rearrange   -> RearrangeTab
                 ├── /multipage   -> MultiPageTab
-                ├── /compare     -> ComparePage
                 ├── /layouts     -> LayoutsPage
                 ├── /history     -> HistoryPage
                 ├── /restore     -> RestorePage
@@ -101,13 +100,6 @@ Owns:
 - one source
 - many destination ids
 - per-destination progress state
-
-### `ComparePage`
-
-Owns:
-- independent left and right selectors
-- snapshot diff display
-- optional one-click copy from left to right
 
 ### `LayoutsPage`
 

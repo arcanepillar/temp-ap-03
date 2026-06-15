@@ -7,6 +7,8 @@ settings:
 overrides:
   '@opentelemetry/api': ^1.9.1
 
+packageExtensionsChecksum: sha256-bQ7fjghStw0NYgwt98flWSjiYO1kH0hp8pHqka5J2Ko=
+
 importers:
 
   .: {}
@@ -15,7 +17,7 @@ importers:
     dependencies:
       '@prisma/client':
         specifier: ^7.8.0
-        version: 7.8.0(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3))(typescript@5.9.3)
+        version: 7.8.0(prisma@7.8.0(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3))(typescript@5.9.3)
       dotenv:
         specifier: ^17.2.3
         version: 17.4.2
@@ -107,6 +109,9 @@ importers:
       '@sentry/node':
         specifier: ^9
         version: 9.47.1
+      '@silexlabs/grapesjs-symbols':
+        specifier: ^1.4.2
+        version: 1.4.2(backbone@1.4.1)(grapesjs@0.22.16)(jquery@4.0.0)(lit-html@3.3.3)
       '@uiw/react-color':
         specifier: ^2.10.3
         version: 2.10.3(@babel/runtime@7.29.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -128,6 +133,9 @@ importers:
       grapesjs:
         specifier: ^0.22.5
         version: 0.22.16
+      grapesjs-preset-webpage:
+        specifier: ^1.0.3
+        version: 1.0.3
       hono:
         specifier: ^4.12.15
         version: 4.12.15
@@ -221,6 +229,97 @@ importers:
         version: 4.2.4
       typescript:
         specifier: ^5
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.4
+        version: 4.1.5(@opentelemetry/api@1.9.1)(@types/node@20.19.39)(@vitest/coverage-v8@4.1.5)(happy-dom@20.9.0)(jsdom@29.1.0(@noble/hashes@1.8.0))(msw@2.14.2(@types/node@20.19.39)(typescript@5.9.3))(vite@7.3.2(@types/node@20.19.39)(jiti@2.6.1)(lightningcss@1.32.0)(sass@1.77.4)(terser@5.47.1)(tsx@4.22.0)(yaml@2.8.3))
+
+  apps/canvas-v2:
+    dependencies:
+      '@arcane/bigcommerce-auth':
+        specifier: workspace:*
+        version: link:../../packages/bigcommerce-auth
+      '@arcane/canvas-editor':
+        specifier: workspace:*
+        version: link:../../packages/canvas-editor
+      '@arcane/embed':
+        specifier: workspace:*
+        version: link:../../packages/embed
+      '@aws-sdk/client-s3':
+        specifier: ^3.840.0
+        version: 3.1039.0
+      '@aws-sdk/s3-request-presigner':
+        specifier: ^3.840.0
+        version: 3.1039.0
+      '@hono/node-server':
+        specifier: ^1.19.14
+        version: 1.19.14(hono@4.12.15)
+      '@prisma/adapter-pg':
+        specifier: ^7.6.0
+        version: 7.8.0
+      '@prisma/client':
+        specifier: ^7.6.0
+        version: 7.8.0(prisma@7.8.0(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3))(typescript@5.9.3)
+      '@vitejs/plugin-react':
+        specifier: 4.5.2
+        version: 4.5.2(vite@7.3.2(@types/node@20.19.39)(jiti@2.6.1)(lightningcss@1.32.0)(sass@1.77.4)(terser@5.47.1)(tsx@4.22.0)(yaml@2.8.3))
+      concurrently:
+        specifier: ^10.0.0
+        version: 10.0.0
+      dotenv:
+        specifier: ^17.3.1
+        version: 17.4.2
+      grapesjs:
+        specifier: 0.23.1
+        version: 0.23.1
+      hono:
+        specifier: ^4.12.15
+        version: 4.12.15
+      lucide-react:
+        specifier: ^1.7.0
+        version: 1.14.0(react@19.2.4)
+      pg:
+        specifier: ^8.20.0
+        version: 8.20.0
+      react:
+        specifier: 19.2.4
+        version: 19.2.4
+      react-dom:
+        specifier: 19.2.4
+        version: 19.2.4(react@19.2.4)
+      tsx:
+        specifier: ^4.22.0
+        version: 4.22.0
+      vite:
+        specifier: ^7.3.2
+        version: 7.3.2(@types/node@20.19.39)(jiti@2.6.1)(lightningcss@1.32.0)(sass@1.77.4)(terser@5.47.1)(tsx@4.22.0)(yaml@2.8.3)
+      zod:
+        specifier: ^4.0.0
+        version: 4.3.6
+    devDependencies:
+      '@arcane/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/eslint-config
+      '@playwright/test':
+        specifier: 1.58.2
+        version: 1.58.2
+      '@types/node':
+        specifier: ^20
+        version: 20.19.39
+      '@types/react':
+        specifier: ^19.2.14
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: ^19.2.3
+        version: 19.2.3(@types/react@19.2.14)
+      eslint:
+        specifier: ^9
+        version: 9.39.4(jiti@2.6.1)
+      prisma:
+        specifier: ^7.6.0
+        version: 7.8.0(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.9.3
         version: 5.9.3
       vitest:
         specifier: ^4.1.4
@@ -1098,6 +1197,88 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  packages/canvas-editor:
+    dependencies:
+      '@grapesjs/react':
+        specifier: 2.0.0
+        version: 2.0.0(grapesjs@0.23.1)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      grapesjs:
+        specifier: 0.23.1
+        version: 0.23.1
+      grapesjs-blocks-basic:
+        specifier: ^1.0.2
+        version: 1.0.2
+      grapesjs-blocks-flexbox:
+        specifier: ^1.0.1
+        version: 1.0.1
+      grapesjs-component-countdown:
+        specifier: ^1.0.2
+        version: 1.0.2
+      grapesjs-custom-code:
+        specifier: ^1.0.2
+        version: 1.0.2
+      grapesjs-float:
+        specifier: ^0.0.7
+        version: 0.0.7(@floating-ui/dom@1.7.6)(grapesjs@0.23.1)
+      grapesjs-lory-slider:
+        specifier: ^0.1.5
+        version: 0.1.5(grapesjs@0.23.1)
+      grapesjs-plugin-ckeditor:
+        specifier: ^1.0.1
+        version: 1.0.1
+      grapesjs-plugin-forms:
+        specifier: ^2.0.6
+        version: 2.0.6
+      grapesjs-preset-webpage:
+        specifier: ^1.0.3
+        version: 1.0.3
+      grapesjs-style-bg:
+        specifier: ^2.0.2
+        version: 2.0.2
+      grapesjs-style-filter:
+        specifier: ^1.0.2
+        version: 1.0.2
+      grapesjs-style-gradient:
+        specifier: ^3.0.3
+        version: 3.0.3
+      grapesjs-tabs:
+        specifier: ^1.0.6
+        version: 1.0.6
+      grapesjs-tooltip:
+        specifier: ^0.1.8
+        version: 0.1.8
+      grapesjs-touch:
+        specifier: ^0.1.1
+        version: 0.1.1
+      grapesjs-tui-image-editor:
+        specifier: ^1.0.2
+        version: 1.0.2
+      grapesjs-typed:
+        specifier: ^2.0.1
+        version: 2.0.1
+      lucide-react:
+        specifier: ^1.7.0
+        version: 1.14.0(react@19.2.4)
+      react-dom:
+        specifier: '>=19'
+        version: 19.2.4(react@19.2.4)
+    devDependencies:
+      '@types/node':
+        specifier: ^20
+        version: 20.19.39
+      '@types/react':
+        specifier: ^19.2.14
+        version: 19.2.14
+      react:
+        specifier: 19.2.4
+        version: 19.2.4
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.4
+        version: 4.1.5(@opentelemetry/api@1.9.1)(@types/node@20.19.39)(@vitest/coverage-v8@4.1.5)(happy-dom@20.9.0)(jsdom@29.1.0(@noble/hashes@1.8.0))(msw@2.14.2(@types/node@20.19.39)(typescript@5.9.3))(vite@8.0.13(@types/node@20.19.39)(esbuild@0.28.0)(jiti@2.6.1)(sass@1.77.4)(terser@5.47.1)(tsx@4.22.0)(yaml@2.8.3))
+
   packages/content-client:
     devDependencies:
       typescript:
@@ -1216,7 +1397,7 @@ importers:
         version: 7.8.0
       '@prisma/client':
         specifier: ^7.8.0
-        version: 7.8.0(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3))(typescript@5.9.3)
+        version: 7.8.0(prisma@7.8.0(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3))(typescript@5.9.3)
     devDependencies:
       '@types/node':
         specifier: ^20
@@ -3037,6 +3218,13 @@ packages:
 
   '@floating-ui/utils@0.2.11':
     resolution: {integrity: sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==}
+
+  '@grapesjs/react@2.0.0':
+    resolution: {integrity: sha512-RpQhLqqr+6PjPB6bonQ4GgANfc9eoKyqa3SplLKPBoWX8OrzYUg62q5taTbyL7MTT+OzrmAHPOLyPGdqux9+Pg==}
+    peerDependencies:
+      grapesjs: ^0.22.5
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
 
   '@hono/node-server@1.19.11':
     resolution: {integrity: sha512-dr8/3zEaB+p0D2n/IUrlPF1HZm586qgJNXK1a9fhg/PzdtkK7Ksd5l312tJX2yBuALqDYBlG20QEbayqPyxn+g==}
@@ -5410,6 +5598,15 @@ packages:
     peerDependencies:
       webpack: '>=4.40.0'
 
+  '@silexlabs/grapesjs-symbols@1.4.2':
+    resolution: {integrity: sha512-QMqEmF+xHofjskHNWjTw2YBgUKjS+34YwDaaQkh1YhbQbekYIQRERnQ4eTB9eEd+uwM0c/usJnfP/GhZO8gWCA==}
+    engines: {node: '>=16.0.0'}
+    peerDependencies:
+      backbone: '*'
+      grapesjs: '>=0.19.0 <0.23.0'
+      jquery: '*'
+      lit-html: '*'
+
   '@sindresorhus/is@7.2.0':
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
     engines: {node: '>=18'}
@@ -5815,6 +6012,9 @@ packages:
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
+
+  '@types/ckeditor4@4.20.7':
+    resolution: {integrity: sha512-Xn4wMey4cSpEtpv0aF9AQaoDT6aYAoqmnKj0g+sWg8Xp3S6hRuec2et45kp9gP69qTuCufEUQnZhBn3o+4UbWQ==}
 
   '@types/connect@3.4.38':
     resolution: {integrity: sha512-K6uROf1LD88uDQqJCktA4yzL1YYAK6NgfsI0v/mTgyPKWsX1CnJ0XPSDhViejru1GcRkLWb8RlzFYJRqGUbaug==}
@@ -7904,8 +8104,67 @@ packages:
   grammex@3.1.12:
     resolution: {integrity: sha512-6ufJOsSA7LcQehIJNCO7HIBykfM7DXQual0Ny780/DEcJIpBlHRvcqEBWGPYd7hrXL2GJ3oJI1MIhaXjWmLQOQ==}
 
+  grapesjs-blocks-basic@1.0.2:
+    resolution: {integrity: sha512-SsPKf/CvQkZ+kABOsN01auAPHXh/2J20g0AWYF7fHR3Gw3TZLtdIxT1mk90Qzi76u/7sUYi3CTI+i3ZaTtXHRA==}
+
+  grapesjs-blocks-flexbox@1.0.1:
+    resolution: {integrity: sha512-V0tynCVJufvEOpMpVr+WgQ/8tkaq+QZiAPmYtTQUEac4UPabmLHID485w3vjXEk50zjubdA86droeNj72oniYQ==}
+
+  grapesjs-component-countdown@1.0.2:
+    resolution: {integrity: sha512-YEDlDY8AxUvNNHojDgOFv76jqDwo49LyFf9ES/Yrda1ou0ohQfoouxRXS+3RzDDN5NEBKkM1PggZlcbiIQfr8Q==}
+
+  grapesjs-custom-code@1.0.2:
+    resolution: {integrity: sha512-B8IZQyB+HjLb9HkHzQ+RVHE5Q6zqX7Ry8b+kYk8Jh7vjmPawe+/kL0pXYxYQ2bSmdaUEuq8mLngiNY+l6EFEVQ==}
+
+  grapesjs-float@0.0.7:
+    resolution: {integrity: sha512-DrgvtHLVWZXxCM9USx2Vd3YvO10YXa7x3ltlpl63Rr9EWlDyKzlR6LhgZyomjBjquwpzzjsDYJioQIySRHWvaA==}
+    peerDependencies:
+      '@floating-ui/dom': '>= 1.5.3'
+      grapesjs: '>= 0.21.8'
+
+  grapesjs-lory-slider@0.1.5:
+    resolution: {integrity: sha512-l5GYJtptAJXt5y3hOO9Boj1q+t1hOtSb3ODc0n0v8KycLE54tjh1XFrohmoj44wI36AyjH9W14tKx7iT5L7wDg==}
+    peerDependencies:
+      grapesjs: 0.x
+
+  grapesjs-plugin-ckeditor@1.0.1:
+    resolution: {integrity: sha512-ILxmI36udAkLgF+rP5jBtabq88zg04uUYPP60rXa6qTgjXK96vuq21xkh1qZiDGLUYiPVC3jgVPaCO68sH500Q==}
+
+  grapesjs-plugin-forms@2.0.6:
+    resolution: {integrity: sha512-4rDob01NLiJWas5JW1FCpQc/4R4oS4wc/qr7pQwjGUiDzHNPKZLix10FqUKEv7hnzPmBaR2ejBL87sMwz11Tlw==}
+
+  grapesjs-preset-webpage@1.0.3:
+    resolution: {integrity: sha512-C0VOKLAdhv0j1f81c6F2uk3JpJvxgXl5DeHUtDa5qGf/HZzaCmQxsvd8Re3Oh5Cah4uUCqoi9uB5FYx3hLND2w==}
+
+  grapesjs-style-bg@2.0.2:
+    resolution: {integrity: sha512-LFPRjWeGpnwW6WbbxvbQIG6F52RAFuHyO5L7Rov39rltvERlyrE1n/xaZW8arFAF4yxylPHQ/hhxJaVlILf2Iw==}
+
+  grapesjs-style-filter@1.0.2:
+    resolution: {integrity: sha512-f5ufWeIsnU3hHV3TiQeYVEZis2WlDpllOKst18BEyAUERO1yu1zwIqgIPWH9en2W262+jEvsRjgd06EWgchYgQ==}
+
+  grapesjs-style-gradient@3.0.3:
+    resolution: {integrity: sha512-FDXPvFFg2a+2hh6IyGlPhdFVj2UYzOGd4lRsY3sb6057U0/tmLrzPAPDC2IpmaSddICOEYfJiAW/oMIci/SShQ==}
+
+  grapesjs-tabs@1.0.6:
+    resolution: {integrity: sha512-Xmdte7jMvmGDHIL29t8jlGWL/oSmXOEgswmlKSaYKc7z4ZJEfF0Vr+YTfF6MZq/FFYjzk+0kOad6dnS3TDgZ5Q==}
+
+  grapesjs-tooltip@0.1.8:
+    resolution: {integrity: sha512-8q8ck/Ri167fPCAtyXslyRQ88wWk3w6pXKEcd1va5hIy/YNierZQ7AbKkdmXwbd2mR65lJWRv8tjhFsEDE3ZoQ==}
+
+  grapesjs-touch@0.1.1:
+    resolution: {integrity: sha512-rtuxdAhlfGW2XXYY3O04C2Q27X9dtB8P0jcA75rAP/TmwC0kaJKTKHihXAW0VVjx3M8IsC9RSxvhA1Q44QcjmA==}
+
+  grapesjs-tui-image-editor@1.0.2:
+    resolution: {integrity: sha512-cnKSYzzQV8m5mdvVGhhO9aO5tmtOZLR1O+12z2LqnBcYCvA1eN7ecEYqHT7qpRVH8Q84Nj2mmCn+2t4TvrkI8g==}
+
+  grapesjs-typed@2.0.1:
+    resolution: {integrity: sha512-3Z5hATX/Zp9PkdOv94RtIzqB/n1mMUdTO5X/ZyNUMzSmGZG4CHtTmw3bIQDIkrSTWdbcqInlbFPzvzKYr4rKaw==}
+
   grapesjs@0.22.16:
     resolution: {integrity: sha512-kCfphgpC7pqJPuMYmIhMR6ueyB3+V67isdpMZOvmuGeWDMomkgzqRWOMH3matfdqIJW7LUivHZo9GeyVQAGmLw==}
+
+  grapesjs@0.23.1:
+    resolution: {integrity: sha512-wxFg3QY/VpVXtcqkmacyyv2BsDCJd4sqw4fXTrIbuNqoZJ0kbjPEllhgRo32RR9dCSyOeg4PbCHdFrwmHjmrGA==}
 
   graphmatch@1.1.1:
     resolution: {integrity: sha512-5ykVn/EXM1hF0XCaWh05VbYvEiOL2lY1kBxZtaYsyvjp7cmWOU1XsAdfQBwClraEofXDT197lFbXOEVMHpvQOg==}
@@ -7928,6 +8187,9 @@ packages:
   graphql@16.13.2:
     resolution: {integrity: sha512-5bJ+nf/UCpAjHM8i06fl7eLyVC9iuNAjm9qzkiu2ZGhM0VscSvS6WDPfAwkdkBuoXGM9FJSbKl6wylMwP9Ktig==}
     engines: {node: ^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0}
+
+  grapick@0.1.13:
+    resolution: {integrity: sha512-2v7DdmXKbl9+GsL2ZRl2qEMD+PeczYJBSifwx+5SGbaSh0pZ+b6GLya87cBfN953wwXsZqyzuSVPBzqRz8F12g==}
 
   gzip-size@6.0.0:
     resolution: {integrity: sha512-ax7ZYomf6jqPTQ4+XCpUGyXKHk5WweS+e05MBO4/y3WJ5RkmPXNKvX+bx1behVILVwr6JSQvZAku021CHPXG3Q==}
@@ -8358,6 +8620,9 @@ packages:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
     engines: {node: '>=10'}
 
+  jquery@4.0.0:
+    resolution: {integrity: sha512-TXCHVR3Lb6TZdtw1l3RTLf8RBWVGexdxL6AC8/e0xZKEpBflBsjh9/8LXw+dkNFuOyW9B7iB3O1sP7hS0Kiacg==}
+
   js-tokens@10.0.0:
     resolution: {integrity: sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q==}
 
@@ -8563,6 +8828,9 @@ packages:
 
   lines-and-columns@1.2.4:
     resolution: {integrity: sha512-7ylylesZQ/PV29jhEDl3Ufjo6ZX7gCqJr5F7PKrqc93v7fzSymt1BpwEU8nAUXs8qzzvqhbjhK5QZg6Mt/HkBg==}
+
+  lit-html@3.3.3:
+    resolution: {integrity: sha512-el8M6jK2o3RXBnrSHX3ZKrsN8zEV63pSExTO1wYJz7QndGYZ8353e2a5PPX+qHe2aGayfnchQmkAojaWAREOIA==}
 
   loader-runner@4.3.2:
     resolution: {integrity: sha512-DFEqQ3ihfS9blba08cLfYf1NRAIEm+dDjic073DRDc3/JspI/8wYmtDsHwd3+4hwvdxSK7PGaElfTmm0awWJ4w==}
@@ -12688,6 +12956,14 @@ snapshots:
 
   '@floating-ui/utils@0.2.11': {}
 
+  '@grapesjs/react@2.0.0(grapesjs@0.23.1)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+    dependencies:
+      '@types/react': 19.2.14
+      '@types/react-dom': 19.2.3(@types/react@19.2.14)
+      grapesjs: 0.23.1
+      react: 19.2.4
+      react-dom: 19.2.4(react@19.2.4)
+
   '@hono/node-server@1.19.11(hono@4.12.15)':
     dependencies:
       hono: 4.12.15
@@ -13964,13 +14240,6 @@ snapshots:
       '@prisma/client-runtime-utils': 7.8.0
     optionalDependencies:
       prisma: 7.8.0(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3)
-      typescript: 5.9.3
-
-  '@prisma/client@7.8.0(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3))(typescript@5.9.3)':
-    dependencies:
-      '@prisma/client-runtime-utils': 7.8.0
-    optionalDependencies:
-      prisma: 7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3)
       typescript: 5.9.3
 
   '@prisma/config@7.8.0(magicast@0.5.2)':
@@ -15378,6 +15647,13 @@ snapshots:
       - encoding
       - supports-color
 
+  '@silexlabs/grapesjs-symbols@1.4.2(backbone@1.4.1)(grapesjs@0.22.16)(jquery@4.0.0)(lit-html@3.3.3)':
+    dependencies:
+      backbone: 1.4.1
+      grapesjs: 0.22.16
+      jquery: 4.0.0
+      lit-html: 3.3.3
+
   '@sindresorhus/is@7.2.0': {}
 
   '@sindresorhus/merge-streams@4.0.0': {}
@@ -15900,6 +16176,8 @@ snapshots:
       '@types/deep-eql': 4.0.2
       assertion-error: 2.0.1
 
+  '@types/ckeditor4@4.20.7': {}
+
   '@types/connect@3.4.38':
     dependencies:
       '@types/node': 24.12.2
@@ -16044,8 +16322,7 @@ snapshots:
     dependencies:
       '@types/node': 24.12.2
 
-  '@types/trusted-types@2.0.7':
-    optional: true
+  '@types/trusted-types@2.0.7': {}
 
   '@types/underscore@1.13.0': {}
 
@@ -17901,8 +18178,8 @@ snapshots:
       '@next/eslint-plugin-next': 16.2.4
       eslint: 9.39.4(jiti@2.6.1)
       eslint-import-resolver-node: 0.3.10
-      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0)(eslint@9.39.4(jiti@2.6.1))
-      eslint-plugin-import: 2.32.0(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.6.1))
+      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(eslint@9.39.4(jiti@2.6.1)))(eslint@9.39.4(jiti@2.6.1))
+      eslint-plugin-import: 2.32.0(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(eslint@9.39.4(jiti@2.6.1)))(eslint@9.39.4(jiti@2.6.1)))(eslint@9.39.4(jiti@2.6.1))
       eslint-plugin-jsx-a11y: 6.10.2(eslint@9.39.4(jiti@2.6.1))
       eslint-plugin-react: 7.37.5(eslint@9.39.4(jiti@2.6.1))
       eslint-plugin-react-hooks: 7.1.1(eslint@9.39.4(jiti@2.6.1))
@@ -18016,33 +18293,6 @@ snapshots:
       eslint: 9.39.4(jiti@2.6.1)
       eslint-import-resolver-node: 0.3.10
       eslint-module-utils: 2.12.1(eslint-import-resolver-node@0.3.10)(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(eslint@9.39.4(jiti@2.6.1)))(eslint@9.39.4(jiti@2.6.1)))(eslint@9.39.4(jiti@2.6.1))
-      hasown: 2.0.3
-      is-core-module: 2.16.1
-      is-glob: 4.0.3
-      minimatch: 3.1.5
-      object.fromentries: 2.0.8
-      object.groupby: 1.0.3
-      object.values: 1.2.1
-      semver: 6.3.1
-      string.prototype.trimend: 1.0.9
-      tsconfig-paths: 3.15.0
-    transitivePeerDependencies:
-      - eslint-import-resolver-typescript
-      - eslint-import-resolver-webpack
-      - supports-color
-
-  eslint-plugin-import@2.32.0(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.6.1)):
-    dependencies:
-      '@rtsao/scc': 1.1.0
-      array-includes: 3.1.9
-      array.prototype.findlastindex: 1.2.6
-      array.prototype.flat: 1.3.3
-      array.prototype.flatmap: 1.3.3
-      debug: 3.2.7
-      doctrine: 2.1.0
-      eslint: 9.39.4(jiti@2.6.1)
-      eslint-import-resolver-node: 0.3.10
-      eslint-module-utils: 2.12.1(@typescript-eslint/parser@8.59.1(eslint@9.39.4(jiti@2.6.1))(typescript@5.9.3))(eslint-import-resolver-node@0.3.10)(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.4(jiti@2.6.1))
       hasown: 2.0.3
       is-core-module: 2.16.1
       is-glob: 4.0.3
@@ -18596,7 +18846,63 @@ snapshots:
 
   grammex@3.1.12: {}
 
+  grapesjs-blocks-basic@1.0.2: {}
+
+  grapesjs-blocks-flexbox@1.0.1: {}
+
+  grapesjs-component-countdown@1.0.2: {}
+
+  grapesjs-custom-code@1.0.2: {}
+
+  grapesjs-float@0.0.7(@floating-ui/dom@1.7.6)(grapesjs@0.23.1):
+    dependencies:
+      '@floating-ui/dom': 1.7.6
+      grapesjs: 0.23.1
+
+  grapesjs-lory-slider@0.1.5(grapesjs@0.23.1):
+    dependencies:
+      grapesjs: 0.23.1
+
+  grapesjs-plugin-ckeditor@1.0.1:
+    dependencies:
+      '@types/ckeditor4': 4.20.7
+
+  grapesjs-plugin-forms@2.0.6: {}
+
+  grapesjs-preset-webpage@1.0.3: {}
+
+  grapesjs-style-bg@2.0.2:
+    dependencies:
+      grapesjs-style-gradient: 3.0.3
+
+  grapesjs-style-filter@1.0.2: {}
+
+  grapesjs-style-gradient@3.0.3:
+    dependencies:
+      grapick: 0.1.13
+
+  grapesjs-tabs@1.0.6: {}
+
+  grapesjs-tooltip@0.1.8: {}
+
+  grapesjs-touch@0.1.1: {}
+
+  grapesjs-tui-image-editor@1.0.2: {}
+
+  grapesjs-typed@2.0.1: {}
+
   grapesjs@0.22.16:
+    dependencies:
+      '@types/backbone': 1.4.15
+      backbone: 1.4.1
+      backbone-undo: 0.2.6
+      codemirror: 5.63.0
+      codemirror-formatting: 1.0.0
+      html-entities: 1.4.0
+      promise-polyfill: 8.3.0
+      underscore: 1.13.8
+
+  grapesjs@0.23.1:
     dependencies:
       '@types/backbone': 1.4.15
       backbone: 1.4.1
@@ -18623,6 +18929,8 @@ snapshots:
       tslib: 2.8.1
 
   graphql@16.13.2: {}
+
+  grapick@0.1.13: {}
 
   gzip-size@6.0.0:
     dependencies:
@@ -19028,6 +19336,8 @@ snapshots:
 
   joycon@3.1.1: {}
 
+  jquery@4.0.0: {}
+
   js-tokens@10.0.0: {}
 
   js-tokens@4.0.0: {}
@@ -19260,6 +19570,10 @@ snapshots:
       lightningcss-win32-x64-msvc: 1.32.0
 
   lines-and-columns@1.2.4: {}
+
+  lit-html@3.3.3:
+    dependencies:
+      '@types/trusted-types': 2.0.7
 
   loader-runner@4.3.2: {}
 
@@ -20304,24 +20618,6 @@ snapshots:
       - magicast
       - react
       - react-dom
-
-  prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(typescript@5.9.3):
-    dependencies:
-      '@prisma/config': 7.8.0(magicast@0.5.2)
-      '@prisma/dev': 0.24.3(typescript@5.9.3)
-      '@prisma/engines': 7.8.0
-      '@prisma/studio-core': 0.27.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      mysql2: 3.15.3
-      postgres: 3.4.7
-    optionalDependencies:
-      typescript: 5.9.3
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@types/react-dom'
-      - magicast
-      - react
-      - react-dom
-    optional: true
 
   prismjs@1.29.0: {}
 
